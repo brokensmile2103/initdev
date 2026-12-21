@@ -20,6 +20,8 @@ dev node api              # http://api.test -> your Node.js app
 - **Several PHP versions at once.** Pick one per site and switch at any time.
 - **Safer MariaDB upgrades.** InitDev exports your databases, upgrades a copy of the data, and rolls back if anything fails.
 - **Silent start with Windows**, with no window and no tray icon.
+- **Optional HTTPS**, with a certificate that is created on your computer and only valid for `.test`.
+- **Updates that can be undone.** `dev update self` verifies the download and returns to the old version if the services do not come back.
 - **Crash recovery.** A background supervisor restarts services that stop.
 - **Survives a Windows reinstall.** Keep everything on another drive and run `dev.cmd setup` again.
 
@@ -50,11 +52,19 @@ Windows may ask for administrator rights to edit the `hosts` file, register the 
 
 Setup installs the newest stable PHP. To start with another version, run `.\dev.cmd setup --php 8.4`.
 
-Close other local servers (XAMPP, WampServer, IIS...) first, because InitDev uses ports 80, 3306 and 6379.
+Close other local servers (XAMPP, WampServer, IIS...) first, because InitDev uses ports 80, 3306 and 6379, plus 443 if you turn on HTTPS.
 
 ### Updating InitDev itself
 
-Extract the new release, run `.\dev.cmd setup` from it, and choose your existing InitDev folder. Your sites, databases and settings stay in place. Then run `dev start`.
+```powershell
+dev update self
+```
+
+InitDev shows the release notes and asks before changing anything. It checks the SHA-256 published by GitHub, saves the current version in `backup`, installs the new one and restarts. If the services do not come back, the previous version is restored. Your sites, databases and settings are not touched.
+
+To return to the previous version later, run `dev update self --rollback`.
+
+**From 1.0.0:** this command does not exist there yet. Extract the new release, run `.\dev.cmd setup` from it and choose your existing InitDev folder.
 
 ## Commands
 
@@ -98,6 +108,7 @@ Already have a project? Copy it into `www` and run `dev sync`. InitDev recognize
 | `dev update mariadb latest` | Upgrade to the newest stable release |
 | `dev use mariadb 11.8.5` | Return to a version you used before |
 | `dev update nginx` / `dev update tools` | Update Nginx, or Composer and WP-CLI |
+| `dev update self [--rollback]` | Update InitDev, or return to the previous version |
 
 Each MariaDB version keeps its own data. If you return to an older version, you see your databases as they were before the upgrade.
 
@@ -113,6 +124,22 @@ Each MariaDB version keeps its own data. If you return to an older version, you 
 To connect with a database client, use host `127.0.0.1`, port `3306`, user `root` and no password.
 
 `dev backup` covers databases only. Keep your code in Git.
+
+### HTTPS
+
+| Command | What it does |
+|---|---|
+| `dev https on` | Every site answers on `https://` as well as `http://` |
+| `dev https on <site>` | Make `https://` the main address of a site and redirect `http://` to it |
+| `dev https off <site>` | Make `http://` the main address again |
+| `dev https off` | Turn HTTPS off and remove the certificate |
+| `dev https status` | Show the current state |
+
+HTTPS is off by default. Turn it on when you need browser features that require a secure page, such as the clipboard, service workers or the camera.
+
+The first time, Windows asks whether to trust "InitDev Local CA". This certificate authority is created on your computer, its key stays in your Windows user profile, and it can only vouch for `.test` names, never for real websites. Restart the browser if it still shows a warning.
+
+For WordPress, `dev https on <site>` backs up the database and then replaces the old address in it. For Laravel, it updates `APP_URL` in `.env`.
 
 ### Start with Windows
 
@@ -175,6 +202,7 @@ To move InitDev, run `dev stop`, move the folder, then run `dev.cmd setup` in th
 | "Another program is using a port" | The message names the program. Close it and run `dev start` again. |
 | A `.test` address is not found | Run `dev sync` and accept the administrator prompt |
 | "This app is not running" page | `dev run <name>` |
+| The browser does not trust `https://` | `dev https on`, choose Yes, then restart the browser |
 | Blank page or error 500 | `dev logs php-8.4`, using the PHP version of that site |
 | `dev` is not recognized | Open a new PowerShell window |
 
@@ -189,6 +217,8 @@ InitDev is for local development only. Never use it as a public server.
 Setup downloads components over HTTPS from their publishers. It checks SHA-256 for PHP, and for MariaDB when the publisher provides it, and verifies Microsoft's signature on the Visual C++ Runtime.
 
 ## Uninstall
+
+If HTTPS is on, first run `dev https off <site>` for each site listed by `dev https status`, then `dev https off`. This also removes the certificate from Windows. Then:
 
 ```powershell
 dev autostart off

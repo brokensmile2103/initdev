@@ -1,0 +1,3 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>App not running</title><style>body{font:16px/1.6 "Segoe UI",sans-serif;max-width:36rem;margin:15vh auto;padding:0 1.5rem;color:#1d2b2a}code{background:#e8efee;padding:.15em .45em;border-radius:4px;font-family:Consolas,monospace}</style>
+<h1>This app is not running</h1><p>The domain is ready, but the app behind it has not started. Open PowerShell and type:</p><p><code id="c">dev run &lt;name&gt;</code></p><p>If the app is running and you still see this page, check its port with <code>dev list</code>.</p>
+<script>document.getElementById('c').textContent='dev run '+location.hostname.replace(/\.test$/,'').split('.').pop()</script></html>
