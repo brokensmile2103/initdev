@@ -135,7 +135,7 @@ pre{flex:1;margin:0;padding:1.2rem 1.5rem;overflow:auto;white-space:pre-wrap;ove
   <symbol id="i-older" viewBox="0 0 24 24"><path d="m9.500 6 6 6-6 6"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7 3h10v18H7zM11 18h2"/></symbol>
 </svg>
-<a id="brand" href="#/all"><img src="?icon=logo" alt=""><span>InitDev Mail</span></a>
+<a id="brand" href="/"><img src="?icon=logo" alt=""><span>InitDev Mail</span></a>
 <div id="top">
   <div id="search"><svg><use href="#i-find"/></svg><input id="find" type="search" data-t="find"></div>
   <button id="bell"><svg><use href="#i-bell"/></svg><span></span></button>
@@ -193,7 +193,7 @@ const icon = name => {
 
 const words = {
   en: {
-    all: 'All mail', unread: 'Unread', read: 'Read', star: 'Starred', files: 'With attachments', sites: 'Sites',
+    hub: 'InitDev home page', all: 'All mail', unread: 'Unread', read: 'Read', star: 'Starred', files: 'With attachments', sites: 'Sites',
     find: 'Search recipient, subject or text', selectAll: 'Select all', markRead: 'Mark as read', markUnread: 'Mark as unread', del: 'Delete',
     back: 'Back', addStar: 'Star', noStar: 'Remove star', newer: 'Newer', older: 'Older', text: 'Text', raw: 'Source', phone: 'Phone width', select: 'Select',
     count: n => n === 1 ? '1 message' : n + ' messages', picked: n => n + ' selected', sure: n => n === 1 ? 'Delete this message?' : 'Delete ' + n + ' messages?',
@@ -207,12 +207,12 @@ const words = {
     From: 'From', To: 'To', Cc: 'Cc', Bcc: 'Bcc', 'Reply-To': 'Reply to', Received: 'Received'
   },
   vi: {
-    all: 'Tất cả', unread: 'Chưa đọc', read: 'Đã đọc', star: 'Gắn sao', files: 'Có tệp đính kèm', sites: 'Site',
+    hub: 'Trang chủ InitDev', all: 'Tất cả', unread: 'Chưa đọc', read: 'Đã đọc', star: 'Gắn sao', files: 'Có tệp đính kèm', sites: 'Site',
     find: 'Tìm theo người nhận, tiêu đề hoặc nội dung', selectAll: 'Chọn tất cả', markRead: 'Đánh dấu đã đọc', markUnread: 'Đánh dấu chưa đọc', del: 'Xóa',
     back: 'Quay lại', addStar: 'Gắn sao', noStar: 'Bỏ sao', newer: 'Thư mới hơn', older: 'Thư cũ hơn', text: 'Văn bản', raw: 'Mã nguồn', phone: 'Khổ điện thoại', select: 'Chọn',
     count: n => n + ' thư', picked: n => 'Đã chọn ' + n, sure: n => n === 1 ? 'Xóa thư này?' : 'Xóa ' + n + ' thư?',
     firstTitle: 'Email từ các site của bạn sẽ hiện ở đây',
-    first: ['Thư gửi bằng hàm mail() của PHP, kể cả từ WordPress, được giữ lại trên máy này và không gửi đến ai.',
+    first: ['Thư gửi bằng hàm mail() của PHP, kể cả từ WordPress, được giữ lại trên máy của bạn và không gửi đến ai.',
       'InitDev giữ 200 thư mới nhất và mọi thư bạn gắn sao.',
       'Thư gửi qua máy chủ SMTP, chẳng hạn từ plugin SMTP, không đi qua đây và có thể được gửi đi thật.'],
     noMatch: 'Không có thư nào khớp', emptyUnread: 'Bạn đã đọc hết thư', empty: 'Chưa có thư nào ở đây', loading: 'Đang tải...', off: 'InitDev không phản hồi', offHow: 'Khởi động bằng lệnh dev start.',
@@ -237,6 +237,7 @@ function translate() {
     else { e.textContent = s; if (e.parentElement.classList.contains('act')) { e.parentElement.setAttribute('aria-label', s); e.parentElement.title = s } }
   })
   $('html').title = t('message')
+  $('brand').title = t('hub')
   all('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
   bell()
 }
@@ -496,6 +497,8 @@ function route() {
   draw()
 }
 addEventListener('hashchange', route)
+// The logo leads to the InitDev home page: http://localhost, or initdev.test from a .test name
+if (location.hostname.endsWith('.test')) $('brand').href = location.protocol + '//initdev.test' + (location.port ? ':' + location.port : '') + '/'
 
 // Looks for new mail every 3 seconds, and only when someone can see the result:
 //   page visible                          a plain timer

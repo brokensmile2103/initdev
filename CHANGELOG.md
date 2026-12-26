@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.0 - 2026-12-26
+
+After updating, run `dev sync` once to add `initdev.test` and `db.test` to the hosts file.
+
+### Added
+
+- Home page at `http://initdev.test` and `http://localhost` (`dev open`), with links to the mail page, the database page and the documentation
+- Database page at `http://db.test` (`dev db open`): databases and the sites that use them, tables with real row counts and sizes, rows, structure, queries, changes and slow queries. Read only, in English and Vietnamese.
+- `dev db mark` and `dev db diff`: show exactly what a migration or plugin changed
+- `dev db tables`: databases and tables with real row counts and sizes
+- `dev db slow`: records slow queries while turned on, and groups them by pattern
+- `dev db <name> "SELECT ..."`: runs a query, also from a file with `--file`
+- `--json` for the `dev db` commands
+- `dev ai`: writes `www\CLAUDE.md`, so that Claude Code knows how to use InitDev
+- `dev`, `composer`, `wp`, `mysql`, `mysqldump` and `redis-cli` work in Git Bash
+
+### Changed
+
+- `dev db <name>` opens the command line in the database of that site
+- MariaDB gets a read-only account, `initdev_ro`, the first time the database page or commands are used
+
 ## 1.2.0 - 2026-12-26
 
 After updating, run `dev sync` once to add `mail.test` to the hosts file.

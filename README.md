@@ -20,6 +20,8 @@ dev node api              # http://api.test -> your Node.js app
 - **Several PHP versions at once.** Pick one per site and switch at any time.
 - **Safer MariaDB upgrades.** InitDev exports your databases, upgrades a copy of the data, and rolls back if anything fails.
 - **A mail page.** Email sent by PHP and WordPress is caught and shown at `http://mail.test`, in English or Vietnamese. Nothing is delivered.
+- **A database page.** `http://db.test` shows sizes, rows, slow queries and exactly what a migration changed. It is read only.
+- **Ready for AI assistants.** `dev ai` tells Claude Code how to use InitDev, and every database command has a `--json` form.
 - **Live WordPress database to local in one command**, including the change of address.
 - **PHP limits in one command**: upload size, run time, memory. Nginx follows by itself.
 - **Silent start with Windows**, with no window and no tray icon.
@@ -78,13 +80,16 @@ To return to the previous version later, run `dev update self --rollback`.
 | `dev start` / `stop` / `restart` / `status` | Control all services |
 | `dev list` | List all sites |
 | `dev sync` | Pick up folders you added to or removed from `www` |
-| `dev open <name>` | Open a site in your browser |
+| `dev open [name]` | Open a site in your browser, or the InitDev home page |
 | `dev shell [name]` | PowerShell in the site folder, with that site's PHP version |
 | `dev logs [name] [-f]` | Show a log: `initdev`, `nginx`, `mariadb`, `redis`, `php-8.4` or a site name. `-f` keeps following it. |
 | `dev mail` | See the email your sites sent |
+| `dev db open` | Look at your databases |
 | `dev clean` | Delete old versions and shorten large logs. Shows the sizes and asks first. |
 
 `php`, `composer`, `wp`, `mysql`, `mysqldump` and `redis-cli` also work in any PowerShell window. They use the default PHP version.
+
+`http://initdev.test` is the home page of InitDev, with links to [Mail](#mail), the [database page](#checking-databases) and the documentation. `http://localhost` shows the same page.
 
 ### Creating sites
 
@@ -152,7 +157,8 @@ Each MariaDB version keeps its own data. If you return to an older version, you 
 
 | Command | What it does |
 |---|---|
-| `dev db` | MariaDB command line |
+| `dev db [name]` | MariaDB command line, in the database of a site if you name one |
+| `dev db <name> "SELECT ..."` | Run a query. Use `--file=query.sql` for a longer one |
 | `dev backup [folder]` | Export all databases as `.sql` files |
 | `dev backup --db=shop` | Export one database |
 | `dev restore <file> [database] [--force]` | Import a `.sql` or `.sql.gz` dump. MySQL 8 dumps are converted automatically. |
@@ -162,6 +168,42 @@ Each MariaDB version keeps its own data. If you return to an older version, you 
 To connect with a database client, use host `127.0.0.1`, port `3306`, user `root` and no password.
 
 `dev backup` covers databases only. Keep your code in Git.
+
+### Checking databases
+
+Open `http://db.test` or run `dev db open`. The page shows every database with the site that uses it, the size and real row count of each table, its rows and structure, and lets you run queries. It works in English and Vietnamese.
+
+**The page cannot change data.** It uses a MariaDB account that may only read, and accepts only statements such as `SELECT`, `SHOW` and `EXPLAIN`. To change something, use `dev db`.
+
+| Command | What it does |
+|---|---|
+| `dev db tables [name]` | List databases, or the tables of one with real row counts and sizes |
+| `dev db mark <name>` | Remember the structure and row counts of a database |
+| `dev db diff <name>` | Show what changed since the mark |
+| `dev db slow on [seconds]` | Record queries that take this long or longer. Default: `0.1`. `0` records every query |
+| `dev db slow [name]` | Show recorded queries, grouped by pattern |
+| `dev db slow off` / `clear` | Stop recording / empty the list |
+
+`<name>` is a site or a database. Add `--json` for output that scripts and AI assistants can read.
+
+**Did my migration work?** Set a mark, run it, then compare:
+
+```powershell
+dev db mark shop
+dev shell shop            # wp plugin activate..., php artisan migrate...
+dev db diff shop
+```
+
+```
+~ table wp_posts
+    + column init_views  bigint(20) NOT NULL DEFAULT 0
+    + index idx_views  INDEX (init_views)
++ table wp_init_chapters  (3 columns, 2 rows)
+```
+
+This also catches WordPress plugins whose `dbDelta()` failed without a message. The **Changes** tab on `http://db.test` does the same.
+
+Recording slow queries is off by default and turns itself off when MariaDB restarts. While it is off, nothing is recorded.
 
 ### Working on a copy of a live WordPress site
 
@@ -208,6 +250,18 @@ Open `http://mail.test` or run `dev mail`. Every message sent with PHP's `mail()
 - **Mail sent through an SMTP server is not caught and may really be delivered.** This includes SMTP plugins for WordPress and most Node.js apps. Turn off the SMTP plugin on a copy of a live site.
 - If you have a site of your own named `mail`, use `http://localhost/mail/`.
 - To use a mail server or program instead, set `SMTP` or `sendmail_path` in `config\php\custom.ini`.
+
+### Claude Code and other AI assistants
+
+```powershell
+dev ai
+```
+
+This writes `www\CLAUDE.md`, which Claude Code reads in every project inside `www`. It explains the `.test` addresses, the database login and the useful commands, and asks the assistant to check with you before it removes anything. An existing `CLAUDE.md` keeps its text. Run the command again after moving InitDev.
+
+For projects outside `www`, or another assistant, copy the text of `dev ai --print` into its instruction file.
+
+`dev`, `php`, `composer`, `wp` and `mysql` also work in Git Bash, which Claude Code uses on Windows when Git is installed.
 
 ### Start with Windows
 
@@ -269,7 +323,7 @@ To move InitDev, run `dev stop`, move the folder, then run `dev.cmd setup` in th
 | Something is wrong and you don't know what | `dev status`, then `dev logs` |
 | "Another program is using a port" | The message names the program. Close it and run `dev start` again. |
 | A `.test` address is not found | Run `dev sync` and accept the administrator prompt |
-| `mail.test` is not found after an update | Run `dev sync` once, or use `http://localhost/mail/` |
+| `initdev.test`, `mail.test` or `db.test` is not found after an update | Run `dev sync` once, or start from `http://localhost` |
 | "413 Request Entity Too Large" | `dev php set upload 2G` |
 | "This app is not running" page | `dev run <name>` |
 | The browser does not trust `https://` | `dev https on`, choose Yes, then restart the browser |
@@ -282,6 +336,7 @@ InitDev is for local development only. Never use it as a public server.
 
 - All services listen on the local computer only, not on your network.
 - The MariaDB `root` user has no password, and new WordPress sites use `admin` / `admin`.
+- `mail.test` and `db.test` answer on this computer only, and only under their own names and `localhost`. `db.test` can read every database in InitDev.
 - Redis 5 for Windows is an old, unofficial port. It is fine for testing a cache, not for production.
 
 Setup downloads components over HTTPS from their publishers. It checks SHA-256 for PHP, and for MariaDB when the publisher provides it, and verifies Microsoft's signature on the Visual C++ Runtime.

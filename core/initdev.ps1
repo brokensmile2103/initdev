@@ -2,7 +2,7 @@
 # https://inithtml.com | Copyright (c) 2026 Init HTML | MIT License
 # Run it through dev.cmd. Works with Windows PowerShell 5.1 and later.
 
-$Version = '1.2.0'
+$Version = '1.3.0'
 $Repo = 'brokensmile2103/initdev'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -412,27 +412,32 @@ opcache.file_cache_fallback = 1
   Save-Text $ini (($l -join "`n") + "`n")
 }
 
-# ---------------------------------------------------------------- mail page
-# core/mail/catch.php saves what PHP sends with mail(), core/mail/index.php shows it.
-# Both use what is already running, there is no extra service.
+# ---------------------------------------------------------------- pages: initdev.test, mail.test and db.test
+# core/home is a plain page with links to the others.
+# core/mail/catch.php saves what PHP sends with mail(), core/mail/index.php shows it. core/db/index.php shows
+# the databases, read only. They use what is already running, there is no extra service.
 
+$Pages = 'initdev', 'mail', 'db'
 function Get-SendmailCommand([string]$php) { "`"$php`" -n `"$(P 'core/mail/catch.php')`" -t" }
-# mail.test, or nothing if the user has a site named "mail"
-function Get-MailHost($c) { if (@(Get-Sites $c | ForEach-Object Name) -notcontains 'mail') { 'mail.test' } }
-function Get-MailUrl($c) {
-  $h = Get-MailHost $c
-  if ($h -and [IO.File]::ReadAllText((Get-HostsPath), $Latin1) -match "(?m)^[ \t]*127\.0\.0\.1[ \t]+$([regex]::Escape($h))\b") { return "http://$h" }
-  'http://localhost/mail/'
+# The pages that have a .test name of their own. A site of the user with the same name comes first.
+function Get-PageNames($c) { $taken = @(Get-Sites $c | ForEach-Object Name); $Pages | Where-Object { $_ -notin $taken } }
+function Get-PageUrl($c, [string]$page) {
+  if (@(Get-PageNames $c) -contains $page -and [IO.File]::ReadAllText((Get-HostsPath), $Latin1) -match "(?m)^[ \t]*127\.0\.0\.1[ \t]+$page\.test\b") { return "http://$page.test" }
+  if ($page -eq 'initdev') { 'http://localhost' } else { "http://localhost/$page/" }
 }
-function Get-MailConf($c, [string]$path) {
-  "        location $path {`n            root `"$(Fwd (P 'core/mail'))`";`n            rewrite ^ /index.php break;`n            include `"$(Fwd (P 'config/nginx/fastcgi.conf'))`";`n            fastcgi_pass 127.0.0.1:$(Get-PhpPort $c.defaultPhp);`n        }"
+function Get-HomeConf($c) {
+  $names = (Get-PageNames $c | ForEach-Object { "`"$_`"" }) -join ','
+  "        root `"$(Fwd (P 'core/home'))`";`n        location / { try_files /index.html =404; }`n        location ~ ^/(logo|favicon)\.svg`$ { root `"$(Fwd (P 'core/mail'))`"; }`n        location = /about.json { default_type application/json; return 200 '{`"version`":`"$Version`",`"names`":[$names]}'; }"
 }
-function Open-Mail {
+function Get-PageConf($c, [string]$page, [string]$path) {
+  "        location $path {`n            root `"$(Fwd (P "core/$page"))`";`n            rewrite ^ /index.php break;`n            include `"$(Fwd (P 'config/nginx/fastcgi.conf'))`";`n            fastcgi_pass 127.0.0.1:$(Get-PhpPort $c.defaultPhp);`n        }"
+}
+function Open-Page([string]$page) {
   Assert-Running
   $c = Read-Config
-  $url = Get-MailUrl $c
+  $url = Get-PageUrl $c $page
   Say $url
-  if ((Get-MailHost $c) -and $url -notlike '*mail.test') { Say '  To use the shorter http://mail.test, run dev sync once.' }
+  if (@(Get-PageNames $c) -contains $page -and $url -like '*localhost*') { Say "  To use the shorter http://$page.test, run dev sync once." }
   Start-Process $url
 }
 
@@ -544,7 +549,7 @@ function Write-NginxConfig($c) {
   Ensure-Dir $sites
   foreach ($d in 'run/nginx/logs', 'run/nginx/temp') { Ensure-Dir (P $d) }
   $limit = Get-NginxLimits $c
-  $mailHost = Get-MailHost $c
+  $pageNames = @(Get-PageNames $c)
   $mime = [IO.File]::ReadAllText((Join-Path $src 'mime.types'), $Utf8)
   Save-Text (P 'config/nginx/mime.types') $mime
   Save-Text (P 'config/nginx/fastcgi.conf') ([IO.File]::ReadAllText((Join-Path $src 'fastcgi.conf'), $Utf8) + "`nfastcgi_read_timeout $($limit.Time);`nfastcgi_buffers 32 32k;`nfastcgi_buffer_size 64k;`n")
@@ -574,10 +579,14 @@ $(if (Test-HttpsReady $c) { "        listen 127.0.0.1:$($c.ports.https) ssl defa
         server_name _;
         root "$(Fwd (P 'core/pages'))";
         location / { try_files /index.html =404; }
-        location = /mail { return 302 http://`$http_host/mail/; }
-$(Get-MailConf $c '^~ /mail/')
     }
-$(if ($mailHost) { "    server {`n        listen 127.0.0.1:$($c.ports.http);`n$(if (Test-HttpsReady $c) { "        listen 127.0.0.1:$($c.ports.https) ssl;`n" })        server_name $mailHost;`n$(Get-MailConf $c '/')`n    }" })
+    server {
+        listen 127.0.0.1:$($c.ports.http);
+        server_name localhost 127.0.0.1;
+$(Get-HomeConf $c)
+$(('mail', 'db' | ForEach-Object { "        location = /$_ { return 302 http://`$http_host/$_/; }`n$(Get-PageConf $c $_ "^~ /$_/")" }) -join "`n")
+    }
+$(($pageNames | ForEach-Object { "    server {`n        listen 127.0.0.1:$($c.ports.http);`n$(if (Test-HttpsReady $c) { "        listen 127.0.0.1:$($c.ports.https) ssl;`n" })        server_name $_.test;`n$(if ($_ -eq 'initdev') { Get-HomeConf $c } else { Get-PageConf $c $_ '/' })`n    }" }) -join "`n")
     include "$(Fwd $sites)/*.conf";
 }
 "@
@@ -605,6 +614,10 @@ function Write-Shims($c) {
     $w[$pair[0]] = $db -f $exe
   }
   foreach ($k in $w.Keys) { Save-Text (Join-Path $d "$k.cmd") ("@" + $w[$k] + "`r`n") }
+  # Git Bash does not find .cmd files by their short name. Claude Code and other tools run commands in it.
+  $sh = "#!/bin/sh`nhere=`$(cd `"`$(dirname `"`$0`")`" && pwd)`n"
+  foreach ($k in $w.Keys) { Save-Text (Join-Path $d $k) ($sh + 'exec ' + $w[$k].Replace('%~dp0', '$here/').Replace('\', '/').Replace('%*', '"$@"') + "`n") }
+  Save-Text (Join-Path $d 'dev') ($sh + "unset PSModulePath`nexec powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"`$here/../core/initdev.ps1`" `"`$@`"`n")
 }
 
 function Set-PhpCurrent($c) {
@@ -629,7 +642,17 @@ function Write-AllConfig($c) {
   # Never from the supervisor: started by Windows, it may not see the user's profile folder
   if ($c.https -and -not $script:IsSupervisor) { try { [void](Update-Certificate $c) } catch { Warn "HTTPS certificate: $($_.Exception.Message)"; Write-Log "HTTPS certificate: $($_.Exception.Message)" } }
   Write-NginxConfig $c
+  Write-SiteDbs $c
   Write-Shims $c
+}
+# Tells the database page which site uses which database
+function Write-SiteDbs($c) {
+  $list = @(foreach ($s in (Get-Sites $c)) {
+    if ($s.Type -notin 'wordpress', 'laravel', 'php') { continue }
+    $d = Get-SiteDb $c $s
+    if ($d -and $d.Local) { [ordered]@{ name = $s.Name; db = $d.Name } }
+  })
+  Save-Text (P 'run/sites.json') (ConvertTo-Json -InputObject $list -Depth 3)
 }
 
 function Get-NginxArgs($c) { "-p `"$(Fwd (P 'run/nginx'))`" -c `"$(Fwd (P 'config/nginx/nginx.conf'))`"" }
@@ -649,7 +672,7 @@ function Test-HttpsReady($c) { [bool]$c.https -and (Test-Path (P 'config/ssl/sit
 
 # Issues a certificate covering every site. Returns $true if anything changed.
 function Update-Certificate($c) {
-  $names = @(Get-Sites $c | ForEach-Object Host) + @(Get-MailHost $c | Where-Object { $_ })
+  $names = @(Get-Sites $c | ForEach-Object Host) + @(Get-PageNames $c | ForEach-Object { "$_.test" })
   if (-not $names.Count) { $names = @('initdev.test') }
   Save-Text (P 'run/cert-hosts.txt') (($names -join "`n") + "`n")
   $out = Invoke-Native (Get-PhpExe $c) @((P 'core/cert.php'), (Fwd (Get-CaDir)), (Fwd (P 'config/ssl')), (Fwd (P 'run/cert-hosts.txt')))
@@ -1051,7 +1074,7 @@ function Get-HostsPath { if ($env:INITDEV_HOSTS) { $env:INITDEV_HOSTS } else { "
 function Get-HostsText($c) {
   $old = [IO.File]::ReadAllText((Get-HostsPath), $Latin1)
   $clean = [regex]::Replace($old, '(?ms)^# InitDev BEGIN.*?^# InitDev END[^\r\n]*(\r?\n)?', '')
-  $names = @(@(Get-Sites $c | ForEach-Object Host) + @(Get-MailHost $c) | Where-Object { $_ } | ForEach-Object { "127.0.0.1`t$_" })
+  $names = @(@(Get-Sites $c | ForEach-Object Host) + @(Get-PageNames $c | ForEach-Object { "$_.test" }) | ForEach-Object { "127.0.0.1`t$_" })
   if (-not $names.Count) { return @{ Old = $old; New = $clean } }
   if ($clean.Length -and -not $clean.EndsWith("`n")) { $clean += "`r`n" }
   @{ Old = $old; New = $clean + "# InitDev BEGIN`r`n" + ($names -join "`r`n") + "`r`n# InitDev END`r`n" }
@@ -1351,7 +1374,11 @@ function Invoke-Restore([string]$file, [string]$db, $o) {
     Ok "$db ($(Get-TableCount $c $port $db) tables)"
   }
 }
-function Remove-Db($c, [int]$port, [string]$name) { [void](Invoke-Sql $c $port "DROP DATABASE ``$($name.Replace('`', '``'))``") }
+function Remove-Db($c, [int]$port, [string]$name) {
+  [void](Invoke-Sql $c $port "DROP DATABASE ``$($name.Replace('`', '``'))``")
+  # Its mark says nothing about a new database with the same name
+  Remove-Item -LiteralPath (P "tmp/db-marks/$([Uri]::EscapeDataString($name.ToLowerInvariant())).json") -Force -ErrorAction SilentlyContinue
+}
 # Cached objects of one site, stored under "<name>:"
 function Clear-SiteCache($c, [string]$name) {
   if (-not (Test-Port $c.ports.redis)) { return }
@@ -1425,6 +1452,117 @@ function Set-WpPassword([string]$file) {
   $t = [IO.File]::ReadAllText($file, $Latin1)
   $n = [regex]::Replace($t, "(?m)^(\s*define\(\s*['`"]DB_PASSWORD['`"]\s*,\s*)(?:'(?:[^'\\]|\\.)*'|`"(?:[^`"\\]|\\.)*`")", "`$1''")
   [IO.File]::WriteAllText($file, $n, $Latin1)
+}
+
+# ---------------------------------------------------------------- commands: db, ai
+
+# A site or database name -> the database
+function Resolve-Db($c, [string]$name) {
+  $s = Get-Sites $c | Where-Object { $_.Name -eq ($name -replace '\.test$', '') }
+  if ($s) { $d = Get-SiteDb $c $s; if ($d -and $d.Local) { return $d.Name } }
+  $name
+}
+function Invoke-DbTool($c, [string[]]$argv, $o) {
+  if ($o.json) { $argv += '--json' }
+  # PHP runs in UTC by default, dates are shown in the time of this computer
+  $env:INITDEV_UTC_OFFSET = [string][int][TimeZoneInfo]::Local.GetUtcOffset([DateTime]::Now).TotalMinutes
+  $old = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  # stderr is kept apart, so that --json stays valid JSON
+  $err = P "tmp/db-$PID.err"
+  try { & (Get-PhpExe $c) (P 'core/db/cli.php') @argv 2>$err | ForEach-Object { [Console]::Out.WriteLine($_) } } finally { $ErrorActionPreference = $old }
+  $code = $LASTEXITCODE
+  $text = if (Test-Path $err) { (@(Get-Content -LiteralPath $err -Encoding UTF8) -join "`n").Trim() }
+  Remove-Item $err -Force -ErrorAction SilentlyContinue
+  if ($code -ne 0) { Fail $(if ($text) { $text } else { "Command failed (exit code $code)" }) }
+}
+function Invoke-Db([string]$what, [string]$a, [string]$b, $o) {
+  $usage = @"
+Usage:
+  dev db [name]                    MariaDB command line
+  dev db <name> "SELECT ..."       run a query, or --file=query.sql
+  dev db open                      the database page (http://db.test)
+  dev db tables [name]             tables with real row counts and sizes
+  dev db mark <name>               remember the structure and row counts...
+  dev db diff <name>               ...and show what changed since
+  dev db slow [name]               slow queries: on [seconds] | off | clear
+"@
+  if ($what -eq 'open') { Open-Page 'db'; return }
+  Assert-Running
+  $c = Read-Config
+  switch ($what) {
+    'tables' { Invoke-DbTool $c $(if ($a) { @('tables', (Resolve-Db $c $a)) } else { @('list') }) $o; return }
+    { $_ -in 'mark', 'diff' } { if (-not $a) { Fail $usage }; Invoke-DbTool $c @($what, (Resolve-Db $c $a)) $o; return }
+    'slow' {
+      $argv = @('slow')
+      if ($a) { $argv += $(if ($a -in 'on', 'off', 'clear') { $a } else { Resolve-Db $c $a }) }
+      if ($b) { $argv += $b }
+      Invoke-DbTool $c $argv $o; return
+    }
+    'help' { Say $usage; return }
+  }
+  $db = if ($what) { Resolve-Db $c $what }
+  if ($a -or $o.file) {
+    # Through a file: Windows PowerShell loses the double quotes in arguments
+    $f = P "tmp/query-$PID.sql"
+    try {
+      Save-Text $f $(if ($o.file) { [IO.File]::ReadAllText((Resolve-Path $o.file).ProviderPath, $Utf8) } else { $a })
+      Invoke-DbTool $c @('query', $db, $f) $o
+    } finally { Remove-Item $f -Force -ErrorAction SilentlyContinue }
+    return
+  }
+  & (Get-DbTool $c 'mariadb', 'mysql') ((Get-DbArgs $c.ports.db) + @($db | Where-Object { $_ }))
+}
+
+$AiBegin = '<!-- InitDev BEGIN: written by "dev ai", run it again to refresh this part -->'
+$AiEnd = '<!-- InitDev END -->'
+function Get-AiGuide {
+  @"
+$AiBegin
+# Local environment: InitDev
+
+This computer runs InitDev: Nginx, PHP, MariaDB and Redis on Windows, controlled with the ``dev`` command.
+
+- Every folder in ``$(P 'www')`` is served at ``http://<folder>.test``. Do not start a web server for PHP, Laravel or WordPress projects.
+- MariaDB: host ``127.0.0.1``, port ``$((Read-Config).ports.db)``, user ``root``, empty password. Redis: ``127.0.0.1:$((Read-Config).ports.redis)``.
+- Nginx does not read ``.htaccess``. Put rules in ``$(P 'config\nginx\custom')\<site>.conf``, then run ``dev sync``.
+
+| Command | Use it to |
+|---|---|
+| ``dev status`` / ``dev list`` | see the services / the sites and their PHP versions |
+| ``dev logs <site>`` / ``dev logs php-8.4`` | read the last errors of a site / of PHP |
+| ``dev db <site> "SELECT ..."`` | run SQL. ``--file=query.sql`` for longer queries, ``--json`` for JSON |
+| ``dev db tables <site>`` | list tables with real row counts and sizes |
+| ``dev db mark <site>``, later ``dev db diff <site>`` | check exactly what a migration changed |
+| ``dev db slow on``, later ``dev db slow <site>`` | find slow queries. Finish with ``dev db slow off`` |
+| ``dev backup --db=<database>`` | export a database before risky changes |
+| ``dev php`` / ``dev use php 8.4 <site>`` | see PHP settings / change the PHP version of a site |
+
+- ``php``, ``composer`` and ``wp`` use the default PHP version. ``dev list`` shows which version a site uses.
+- Email sent with PHP ``mail()`` is not delivered. It is shown at ``$(Get-PageUrl (Read-Config) 'mail')``.
+- Ask the user before running ``dev remove``, ``dev clean``, ``dev restore --force``, ``dev update`` or ``dev use mariadb``, and before SQL that deletes data.
+- ``dev help`` lists every command.
+$AiEnd
+"@.Replace("`r`n", "`n")
+}
+# CLAUDE.md in www: Claude Code reads it in every project below
+function Invoke-Ai($o) {
+  $text = Get-AiGuide
+  if ($o.print) { Say $text; return }
+  $f = P 'www/CLAUDE.md'
+  if (Test-Path $f) {
+    $old = [IO.File]::ReadAllText($f, $Utf8)
+    $i = $old.IndexOf('<!-- InitDev BEGIN'); $j = $old.IndexOf($AiEnd)
+    if ($i -ge 0 -and $j -gt $i) { $text = $old.Substring(0, $i) + $text + $old.Substring($j + $AiEnd.Length) }
+    else {
+      if (-not (Ask-Yes "www\CLAUDE.md already exists. Add the InitDev part at the end?" $true)) { return }
+      $text = $old.TrimEnd() + "`n`n" + $text + "`n"
+    }
+  } else { $text += "`n" }
+  Save-Text $f $text
+  Ok $f
+  Say '  Claude Code reads it in every project inside www.'
+  Say '  For projects elsewhere or other assistants, copy the text of: dev ai --print'
 }
 
 # ---------------------------------------------------------------- commands: remove, clean
@@ -2021,7 +2159,7 @@ InitDev - https://inithtml.com
   dev app <name> --port=8000 --cmd="python manage.py runserver 8000"
   dev run <name>                   run a Node/Python app and watch its output
   dev sync                         pick up folders added to or removed from www
-  dev open <name>                  open the site in your browser
+  dev open [name]                  open a site, or the InitDev home page (http://initdev.test)
   dev shell [name]                 PowerShell in the site folder with its PHP version
   dev remove <name> [--db]         remove a site; its files go to backup
   dev mail                         see the email your sites sent (http://mail.test)
@@ -2040,7 +2178,12 @@ InitDev - https://inithtml.com
   dev https on | off | status      https:// for all sites, next to http://
   dev https on | off <site>        make https:// (or http://) the main address
 
-  dev db                           MariaDB command line
+  dev db [name]                    MariaDB command line
+  dev db <name> "SELECT ..."       run a query (or --file=query.sql)
+  dev db open                      databases, changes and slow queries (http://db.test)
+  dev db tables [name]             tables with real row counts and sizes
+  dev db mark | diff <name>        remember a database, then show what changed
+  dev db slow [name]               slow queries; also: on [seconds], off, clear
   dev backup [folder] [--db=name]  export all databases, or one
   dev restore <file.sql|.sql.gz> [database] [--force]
   dev restore <file> <site> --url=https://shop.com [--force]
@@ -2048,6 +2191,7 @@ InitDev - https://inithtml.com
   dev redis flush                  empty the Redis cache
   dev autostart on | off | status [app]
   dev logs [initdev|nginx|mariadb|redis|php-8.4|site] [-f]     -f keeps following
+  dev ai [--print]                 write www\CLAUDE.md, so Claude Code knows InitDev
   dev clean                        delete old versions and large logs, asks first
 
   dev setup [--dir=D:\InitDev] [--php=8.4]
@@ -2059,7 +2203,7 @@ InitDev - https://inithtml.com
 function Invoke-Main([string[]]$argv) {
   $pos = New-Object Collections.Generic.List[string]
   $o = @{}
-  $withValue = 'port', 'cmd', 'path', 'php', 'locale', 'dir', 'url'
+  $withValue = 'port', 'cmd', 'path', 'php', 'locale', 'dir', 'url', 'file'
   for ($i = 0; $i -lt $argv.Count; $i++) {
     if ($argv[$i] -match '^--([a-z-]+)(?:=(.*))?$') {
       $k = $Matches[1]
@@ -2087,15 +2231,16 @@ function Invoke-Main([string[]]$argv) {
     'app' { Set-AppSite $a1 $o 'app' }
     'run' { Invoke-Run $a1 }
     'sync' { Sync-All (Read-Config) -Hosts; Show-List }
-    'open' { Start-Process (Find-Site (Read-Config) $a1).Url }
+    'open' { if ($a1) { Start-Process (Find-Site (Read-Config) $a1).Url } else { Open-Page 'initdev' } }
     'shell' { Enter-Shell $a1 }
     'remove' { Remove-Site $a1 $o }
-    'mail' { Open-Mail }
+    'mail' { Open-Page 'mail' }
+    'ai' { Invoke-Ai $o }
     'php' { Invoke-PhpSettings $a1 $a2 $a3 }
     'clean' { Invoke-Clean }
     'use' { Invoke-Use $a1 $a2 $a3 }
     'update' { Invoke-Update $a1 $a2 ([bool]$o.rc) $o }
-    'db' { Assert-Running; $c = Read-Config; & (Get-DbTool $c 'mariadb', 'mysql') (Get-DbArgs $c.ports.db) }
+    'db' { Invoke-Db $a1 $a2 $a3 $o }
     'backup' { Invoke-Backup $a1 $o.db }
     'restore' { Invoke-Restore $a1 $a2 $o }
     'redis' {

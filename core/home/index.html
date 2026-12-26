@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InitDev</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--side:#f2f6fd;--ink:#14213d;--dim:#56647f;--line:#dbe4f2;--hover:#f0f5fd;--key:#0350bd}
+@media (prefers-color-scheme:dark){:root{--bg:#111827;--side:#0c1322;--ink:#e4eaf6;--dim:#9aa8c2;--line:#263149;--hover:#1a2438;--key:#7db4ff}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:0 1.25rem;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--side)}
+:focus-visible{outline:2px solid var(--key);outline-offset:2px;border-radius:6px}
+svg{width:1.5rem;height:1.5rem;fill:none;stroke:var(--key);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main{width:100%;max-width:34rem;margin:auto;padding:3rem 0 2rem}
+header{display:flex;align-items:center;gap:1.1rem;margin-bottom:1.75rem}
+header img{width:4.5rem;height:4.5rem}
+h1{font-size:1.9rem;line-height:1.2;margin:0}
+header p{margin:.2rem 0 0;color:var(--dim)}
+ul{list-style:none;margin:0;padding:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+li+li{border-top:1px solid var(--line)}
+li a{display:flex;align-items:center;gap:1.1rem;padding:1rem 1.25rem;color:inherit;text-decoration:none}
+li a:hover{background:var(--hover)}
+li a:focus-visible{outline-offset:-2px}
+li span{flex:1;min-width:0}
+li b{display:block;font-weight:600;color:var(--key)}
+li small{display:block;font-size:.93rem;color:var(--dim)}
+footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem 1.5rem;width:100%;max-width:34rem;margin:0 auto;padding:1rem 0 1.5rem;font-size:.93rem;color:var(--dim)}
+footer a{color:inherit}
+footer a:hover{color:var(--key)}
+#lang{display:flex;gap:1rem}
+button{font:inherit;color:inherit;background:none;border:0;padding:.15rem 0;cursor:pointer}
+[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:.3em}
+</style>
+</head>
+<body>
+<main>
+  <header><img src="/logo.svg" alt=""><div><h1>InitDev</h1><p data-t="about">Lightweight local web development for Windows</p></div></header>
+  <ul>
+    <li><a id="mail" href="http://mail.test/"><svg viewBox="0 0 24 24"><path d="M3 6h18v12.500H3zM3 7l9 6.500L21 7"/></svg><span><b>mail.test</b><small data-t="mail">Read the email your sites send</small></span></a></li>
+    <li><a id="db" href="http://db.test/"><svg viewBox="0 0 24 24"><path d="M4.500 6c0-1.400 3.400-2.500 7.500-2.500S19.500 4.600 19.500 6 16.100 8.500 12 8.500 4.500 7.400 4.500 6zM4.500 6v12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500V6M4.500 12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500"/></svg><span><b>db.test</b><small data-t="db">See tables, changes and slow queries</small></span></a></li>
+    <li><a id="docs" href="https://folio.inithtml.com/en/initdev"><svg viewBox="0 0 24 24"><path d="M12 6.500C10 5 7 4.500 3.500 4.500v14c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2v-14C17 4.500 14 5 12 6.500zM12 6.500v14"/></svg><span><b data-t="docs">Documentation</b><small data-t="docsAbout">Guides and every dev command</small></span></a></li>
+  </ul>
+</main>
+<footer>
+  <span><a id="maker" href="https://en.inithtml.com">Init HTML</a><span id="version"></span></span>
+  <div id="lang"><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
+</footer>
+<script>
+const words = {
+  en: { about: 'Lightweight local web development for Windows', mail: 'Read the email your sites send', db: 'See tables, changes and slow queries', docs: 'Documentation', docsAbout: 'Guides and every dev command' },
+  vi: { about: 'Môi trường lập trình web gọn nhẹ cho Windows', mail: 'Xem email các dự án gửi đi', db: 'Xem các bảng, thay đổi và query chậm', docs: 'Tài liệu', docsAbout: 'Hướng dẫn và toàn bộ lệnh dev' }
+}
+const $ = id => document.getElementById(id)
+let lang = (navigator.languages || [navigator.language]).map(l => l.slice(0, 2).toLowerCase()).find(l => words[l]) || 'en'
+try { const l = localStorage.getItem('lang'); if (words[l]) lang = l } catch (e) {}
+function translate() {
+  document.documentElement.lang = lang
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = words[lang][e.dataset.t] })
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
+  $('docs').href = 'https://folio.inithtml.com/' + lang + '/initdev'
+  $('maker').href = lang === 'vi' ? 'https://inithtml.com' : 'https://en.inithtml.com'
+}
+document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('lang', lang) } catch (e) {} translate() } })
+translate()
+// /about.json says which names are free. A site of the user named "mail" or "db" keeps its name,
+// and http://localhost works even before "dev sync" has added the names to the hosts file.
+fetch('/about.json').then(r => r.json()).then(d => {
+  $('version').textContent = ' · InitDev ' + d.version
+  for (const p of ['mail', 'db']) if (location.hostname !== 'initdev.test' || !d.names.includes(p)) {
+    const url = 'http://localhost' + (location.port ? ':' + location.port : '') + '/' + p + '/'
+    $(p).href = url; $(p).querySelector('b').textContent = 'localhost/' + p
+  }
+}).catch(() => {})
+</script>
+</body>
+</html>

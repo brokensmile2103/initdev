@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InitDev DB</title>
+<link rel="icon" type="image/svg+xml" href="?icon=tab">
+<style nonce="{{nonce}}">
+:root{color-scheme:light dark;--bg:#fff;--side:#f2f6fd;--ink:#14213d;--dim:#56647f;--line:#dbe4f2;--hover:#f0f5fd;--pick:#d6e5fc;--key:#0350bd;--bar:#b9d2f7;--add:#0a7a43;--del:#c22f38;--chg:#9a5b00}
+@media (prefers-color-scheme:dark){:root{--bg:#111827;--side:#0c1322;--ink:#e4eaf6;--dim:#9aa8c2;--line:#263149;--hover:#1a2438;--pick:#1d3963;--key:#7db4ff;--bar:#2b5290;--add:#5bd397;--del:#ff8b91;--chg:#f0b354}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;height:100dvh;display:grid;grid-template:auto 1fr/16rem 1fr;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--side)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--key);outline-offset:-2px;border-radius:6px}
+svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+code,.mono{font-family:Consolas,monospace;font-size:.94em}
+p code{background:var(--pick);padding:.1em .35em;border-radius:4px}
+
+#brand{display:flex;align-items:center;gap:.65rem;padding:.75rem 1rem;color:inherit;text-decoration:none;font-size:1.15rem;font-weight:600}
+#brand img{width:2.25rem;height:2.25rem}
+#top{display:flex;align-items:center;gap:1rem;padding:.75rem 1rem .75rem 0}
+#search{position:relative;flex:1;max-width:44rem}
+#search svg{position:absolute;left:.8rem;top:50%;translate:0 -50%;color:var(--dim);pointer-events:none}
+#find{width:100%;height:2.6rem;padding:0 .8rem 0 2.7rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+::placeholder{color:var(--dim);opacity:1}
+#safe{margin-left:auto;display:flex;align-items:center;gap:.45rem;color:var(--dim);font-size:.9rem;white-space:nowrap}
+
+nav{display:flex;flex-direction:column;min-height:0;padding:.25rem .75rem .75rem}
+#menu{overflow-y:auto;flex:1}
+#menu button{display:flex;align-items:center;gap:.75rem;width:100%;padding:.45rem .75rem;border-radius:8px;text-align:left}
+#menu button:hover{background:var(--line)}
+#menu [aria-current]{background:var(--pick);font-weight:600}
+#menu [aria-current] svg{color:var(--key)}
+#menu svg{color:var(--dim)}
+#menu .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu .num{color:var(--dim);font-size:.87rem;font-weight:400}
+#menu .rec{color:var(--del);font-weight:600}
+#menu h2{font-size:.87rem;font-weight:600;color:var(--dim);margin:1rem .75rem .3rem}
+#lang{display:flex;gap:1rem;padding:.6rem .75rem 0}
+#lang button{color:var(--dim);font-size:.87rem;padding:.15rem 0}
+#lang [aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:.3em}
+
+main{display:flex;flex-direction:column;min-width:0;min-height:0;margin:0 .75rem .75rem 0;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#head{padding:.85rem 1.25rem 0;border-bottom:1px solid var(--line);flex:none}
+#title{display:flex;align-items:baseline;gap:.75rem;flex-wrap:wrap;padding-bottom:.75rem}
+h1{font-size:1.3rem;line-height:1.3;font-weight:600;margin:0;overflow-wrap:anywhere}
+h1 button{color:var(--key)}
+h1 button:hover{text-decoration:underline}
+h1 i{font-style:normal;color:var(--dim);font-weight:400;margin:0 .35rem}
+#title .sub{color:var(--dim);font-size:.92rem}
+#tabs{display:flex;gap:1.35rem}
+#tabs button{padding:.35rem 0 .5rem;color:var(--dim);border-bottom:2px solid transparent}
+#tabs [aria-pressed=true]{color:var(--ink);border-color:var(--key);font-weight:600}
+#body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.tools{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.7rem 1.25rem;position:sticky;left:0}
+.tools input,.tools select{height:2.2rem;padding:0 .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);max-width:100%}
+.btn{display:inline-flex;align-items:center;gap:.45rem;height:2.2rem;padding:0 .8rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--hover);border-color:var(--key)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.main{background:#0350bd;border-color:#0350bd;color:#fff}
+.btn.main:hover:not(:disabled){background:#02429c}
+.btn svg{width:1.05rem;height:1.05rem}
+.gap{flex:1}.dim{color:var(--dim)}
+
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:.5rem .75rem;border-bottom:1px solid var(--line);vertical-align:top}
+th:first-child,td:first-child{padding-left:1.25rem}
+th:last-child,td:last-child{padding-right:1.25rem}
+thead th{position:sticky;top:0;background:var(--side);font-weight:600;font-size:.9rem;z-index:1;white-space:nowrap}
+thead button{font-weight:600}
+thead button:hover{color:var(--key)}
+tbody tr:hover{background:var(--hover)}
+.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td .open{color:var(--key);text-align:left;overflow-wrap:anywhere}
+td .open:hover{text-decoration:underline}
+.share{width:22%}
+.share div{height:.5rem;margin-top:.45rem;border-radius:3px;background:var(--bar);min-width:2px}
+.data td{max-width:26rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:13.5px/1.5 Consolas,monospace}
+.data .null{color:var(--dim);font-style:italic}
+.data .open{white-space:nowrap}
+.data .n{text-align:right}
+
+.note{margin:auto;padding:2.5rem 1.5rem;max-width:34rem;text-align:center;color:var(--dim)}
+.note img{width:4.5rem;height:4.5rem;margin-bottom:.75rem}
+.note h2{font-size:1.2rem;margin:0 0 .4rem;color:var(--ink)}
+.note p{margin:0 0 .7rem;text-wrap:pretty}
+.err{margin:.25rem 1.25rem 1rem;padding:.7rem .9rem;border:1px solid var(--del);border-radius:8px;color:var(--del);overflow-wrap:anywhere;white-space:pre-wrap}
+
+.chg{padding:.75rem 1.25rem;border-bottom:1px solid var(--line)}
+.chg h3{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap;margin:0;font-size:1rem;font-weight:600}
+.chg h3 span{font-weight:400;font-size:.92rem;color:var(--dim)}
+.chg ul{list-style:none;margin:.4rem 0 0;padding:0}
+.chg li{display:grid;grid-template-columns:1.2rem 7.5rem 1fr;gap:.1rem .5rem;padding:.12rem 0}
+.sign{font-family:Consolas,monospace;font-weight:700;width:1.2rem;flex:none}
+.added .sign,.added>.sign{color:var(--add)}.removed .sign,.removed>.sign{color:var(--del)}.changed>.sign{color:var(--chg)}
+.chg h3.added .sign{color:var(--add)}.chg h3.removed .sign{color:var(--del)}.chg h3.changed .sign{color:var(--chg)}
+.chg li div{overflow-wrap:anywhere}
+.chg s{color:var(--dim)}
+
+.slow{padding:.8rem 1.25rem;border-bottom:1px solid var(--line)}
+.slow .meta{display:flex;flex-wrap:wrap;gap:.2rem 1.25rem;color:var(--dim);font-size:.92rem;margin-bottom:.4rem}
+.slow .meta b{color:var(--ink)}
+.sql{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13.5px/1.55 Consolas,monospace;max-height:9.3em;overflow-y:auto}
+.slow .btn{margin-top:.5rem;height:1.9rem}
+#sql{display:block;width:calc(100% - 2.5rem);margin:1rem 1.25rem 0;min-height:7rem;resize:vertical;padding:.7rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:14px/1.55 Consolas,monospace;flex:none}
+.block{padding:0 1.25rem 1rem}
+.block pre{background:var(--side);border:1px solid var(--line);border-radius:8px;padding:.8rem 1rem;margin:0;overflow:auto;font:13.5px/1.55 Consolas,monospace}
+.sec{font-size:1rem;font-weight:600;margin:0;padding:1.1rem 1.25rem .5rem}
+dialog{width:min(52rem,92vw);max-height:85vh;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:rgb(8 15 32/.5)}
+dialog div{display:flex;align-items:center;gap:1rem;padding:.7rem 1rem;border-bottom:1px solid var(--line)}
+dialog b{flex:1;overflow-wrap:anywhere}
+dialog pre{margin:0;padding:1rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13.5px/1.55 Consolas,monospace}
+
+@media (max-width:56rem){
+  body{grid-template:auto auto 1fr/1fr}
+  #brand{grid-area:1/1;padding:.6rem .75rem;width:max-content;z-index:1}#brand span{display:none}
+  #top{grid-area:1/1;padding:.6rem .75rem .6rem 4rem}#safe span{display:none}
+  nav{flex-direction:row;align-items:center;padding:0 .75rem .6rem;min-width:0;gap:1rem}
+  #menu{display:flex;gap:.25rem;overflow-x:auto;overflow-y:hidden}#menu button{width:auto;padding:.35rem .6rem;gap:.4rem}#menu h2{display:none}#menu .name{overflow:visible}
+  #lang{padding:0;gap:.6rem;white-space:nowrap}
+  main{margin:0;border-width:1px 0 0;border-radius:0}
+  .wide,.share{display:none}.chg li{grid-template-columns:1.2rem 1fr}.chg li div{grid-column:2}
+}
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-all" viewBox="0 0 24 24"><path d="M4 5h16v5H4zM4 14h16v5H4zM7.500 7.500h.01M7.500 16.500h.01"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><path d="M4.500 6c0-1.400 3.400-2.500 7.500-2.500S19.500 4.600 19.500 6 16.100 8.500 12 8.500 4.500 7.400 4.500 6zM4.500 6v12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500V6M4.500 12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500"/></symbol>
+  <symbol id="i-slow" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M9.500 2.500h5"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M5.500 10.500h13v9h-13zM8 10.500V8a4 4 0 0 1 8 0v2.500"/></symbol>
+</svg>
+<a id="brand" href="/"><img src="?icon=logo" alt=""><span>InitDev DB</span></a>
+<div id="top">
+  <div id="search"><svg><use href="#i-find"/></svg><input id="find" type="search"></div>
+  <div id="safe"><svg><use href="#i-lock"/></svg><span></span></div>
+</div>
+<nav>
+  <div id="menu"></div>
+  <div id="lang"><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
+</nav>
+<main>
+  <div id="head"><div id="title"></div><div id="tabs"></div></div>
+  <div id="body"></div>
+</main>
+<dialog id="full"><div><b></b><button class="btn" id="copy"></button><button class="btn" id="shut"></button></div><pre tabindex="0"></pre></dialog>
+<script nonce="{{nonce}}">
+const $ = id => document.getElementById(id)
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.flat().filter(k => k != null && k !== false)); return e }
+const icon = name => {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), u = document.createElementNS(ns, 'use')
+  u.setAttribute('href', '#i-' + name); s.append(u); return s
+}
+const button = (cls, text, act, off) => { const b = el('button', cls, text); b.onclick = act; b.disabled = !!off; return b }
+
+// ---------------------------------------------------------------- languages
+
+const words = {
+  en: {
+    hub: 'InitDev home page', home: 'All databases', slow: 'Slow queries', dbs: 'Databases', find: 'Filter databases and tables', safe: 'Read only: this page cannot change data',
+    tables: 'Tables', changes: 'Changes', query: 'Query', data: 'Rows', structure: 'Structure', db: 'Database', table: 'Table', usedBy: 'Used by', nobody: 'No site', rows: 'Rows', size: 'Size', dataSize: 'Data', indexSize: 'Indexes', engine: 'Engine', share: 'Share', view: 'view', count: 'Tables',
+    nTables: n => n === 1 ? '1 table' : num(n) + ' tables', nRows: n => n === 1 ? '1 row' : num(n) + ' rows', about: 'Estimate: counting took too long', loading: 'Loading...',
+    noDbs: 'No databases yet', noDbsHow: 'Create one together with a site:', noTables: 'This database has no tables', noMatch: 'Nothing matches this filter', noRows: 'No rows',
+    off: 'MariaDB does not answer', offHow: 'Start InitDev with dev start.', readonly: 'This page only reads. To change data, use PowerShell:', timeout: 'Stopped after 15 seconds.',
+    mark: 'Mark now', remark: 'Set a new mark', marked: t => 'Marked ' + t, again: 'Compare again', noMark: 'See what a migration changed', noMarkHow: ['Set a mark, run your migration or activate your plugin, then come back to this tab. New tables, columns, indexes and row counts are listed here.', 'The same from the command line:'],
+    same: t => 'No changes since ' + t, since: t => 'Compared with the mark of ' + t, had: n => 'had ' + words.en.nRows(n), cols: n => n === 1 ? '1 column' : n + ' columns',
+    column: 'Column', index: 'Index', 'foreign key': 'Foreign key', collation: 'Collation', values: 'Values', valuesHow: 'changed, same number of rows',
+    all: 'All columns', contains: 'Contains...', newer: 'Previous', older: 'Next', range: (a, b) => 'Rows ' + num(a) + ' to ' + num(b), full: 'Show the full value', copy: 'Copy', copied: 'Copied', close: 'Close', bytes: 'bytes',
+    type: 'Type', indexes: 'Indexes', keys: 'Foreign keys', sql: 'SQL', run: 'Run', runKey: 'Ctrl+Enter', result: (n, more, ms) => (more ? 'First ' : '') + words.en.nRows(n) + ' in ' + ms, done: 'Done', sqlHint: 'SELECT ...',
+    slowOff: 'Recording is off', slowHow: ['Turn it on, use your site, and the queries that take long are listed here, grouped by pattern.', 'Nothing is recorded while it is off. It also turns off when MariaDB restarts.'], on: 'Start recording', stop: 'Stop recording', clear: 'Clear', limit: 'Queries longer than', every: 'every query', allDbs: 'All databases', noSlow: 'No slow queries so far', noSlowHow: 'Use your site, this list updates by itself.', recording: 'Recording',
+    times: n => n === 1 ? 'once' : num(n) + ' times', total: 'total', slowest: 'slowest', examined: (a, b) => 'read ' + num(a) + ' rows, returned ' + num(b), explain: 'Explain', capped: 'Only the newest 20,000 records were read.', today: 'today'
+  },
+  vi: {
+    hub: 'Trang chủ InitDev', home: 'Tất cả database', slow: 'Query chậm', dbs: 'Database', find: 'Lọc database và bảng', safe: 'Chỉ đọc: trang này không thể sửa dữ liệu',
+    tables: 'Các bảng', changes: 'Thay đổi', query: 'Query', data: 'Dữ liệu', structure: 'Cấu trúc', db: 'Database', table: 'Bảng', usedBy: 'Dự án dùng', nobody: 'Không có dự án', rows: 'Số dòng', size: 'Dung lượng', dataSize: 'Dữ liệu', indexSize: 'Index', engine: 'Engine', share: 'Tỉ lệ', view: 'view', count: 'Số bảng',
+    nTables: n => num(n) + ' bảng', nRows: n => num(n) + ' dòng', about: 'Số ước lượng vì đếm quá lâu', loading: 'Đang tải...',
+    noDbs: 'Chưa có database nào', noDbsHow: 'Tạo database cùng với một dự án:', noTables: 'Database này chưa có bảng nào', noMatch: 'Không có kết quả khớp', noRows: 'Không có dòng nào',
+    off: 'MariaDB không phản hồi', offHow: 'Khởi động InitDev bằng dev start.', readonly: 'Trang này chỉ đọc. Muốn sửa dữ liệu, hãy dùng PowerShell:', timeout: 'Đã dừng sau 15 giây.',
+    mark: 'Ghi mốc ngay', remark: 'Ghi mốc mới', marked: t => 'Đã ghi mốc lúc ' + t, again: 'So sánh lại', noMark: 'Xem migrate đã thay đổi gì', noMarkHow: ['Ghi mốc, chạy migrate hoặc kích hoạt plugin, rồi quay lại tab này. Bảng, cột, index và số dòng thay đổi sẽ hiện ở đây.', 'Làm bằng dòng lệnh:'],
+    same: t => 'Không có gì thay đổi từ ' + t, since: t => 'So với mốc lúc ' + t, had: n => 'trước đó có ' + words.vi.nRows(n), cols: n => n + ' cột',
+    column: 'Cột', index: 'Index', 'foreign key': 'Khóa ngoại', collation: 'Collation', values: 'Giá trị', valuesHow: 'có thay đổi, số dòng giữ nguyên',
+    all: 'Mọi cột', contains: 'Có chứa...', newer: 'Trang trước', older: 'Trang sau', range: (a, b) => 'Dòng ' + num(a) + ' đến ' + num(b), full: 'Xem đầy đủ', copy: 'Copy', copied: 'Đã copy', close: 'Đóng', bytes: 'byte',
+    type: 'Kiểu dữ liệu', indexes: 'Index', keys: 'Khóa ngoại', sql: 'SQL', run: 'Chạy', runKey: 'Ctrl+Enter', result: (n, more, ms) => (more ? num(n) + ' dòng đầu tiên' : words.vi.nRows(n)) + ', ' + ms, done: 'Xong', sqlHint: 'SELECT ...',
+    slowOff: 'Chưa ghi query chậm', slowHow: ['Bật ghi, dùng thử website, các query chạy lâu sẽ hiện ở đây và được gom theo mẫu.', 'Khi tắt thì không ghi gì cả. Tính năng cũng tự tắt khi MariaDB khởi động lại.'], on: 'Bắt đầu ghi', stop: 'Dừng ghi', clear: 'Xóa danh sách', limit: 'Query lâu hơn', every: 'mọi query', allDbs: 'Tất cả database', noSlow: 'Chưa có query chậm nào', noSlowHow: 'Cứ dùng thử website, danh sách sẽ tự cập nhật.', recording: 'Đang ghi',
+    times: n => num(n) + ' lần', total: 'tổng', slowest: 'lâu nhất', examined: (a, b) => 'đọc ' + num(a) + ' dòng, trả về ' + num(b), explain: 'Explain', capped: 'Chỉ đọc 20.000 lượt ghi mới nhất.', today: 'hôm nay'
+  }
+}
+// The language chosen here, otherwise the first one of the browser that this page knows
+let lang = (navigator.languages || [navigator.language]).map(l => l.slice(0, 2).toLowerCase()).find(l => words[l]) || 'en'
+const store = { get: k => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} } }
+if (words[store.get('lang')]) lang = store.get('lang')
+const t = k => words[lang][k]
+const locale = () => (navigator.languages || []).find(l => l.toLowerCase().startsWith(lang)) || lang
+const num = n => Number(n).toLocaleString(locale())
+const fix = (n, d) => n.toLocaleString(locale(), { maximumFractionDigits: d })
+const size = n => n >= 1073741824 ? fix(n / 1073741824, 1) + ' GB' : n >= 1048576 ? fix(n / 1048576, 1) + ' MB' : num(Math.ceil(n / 1024)) + ' KB'
+const time = s => s >= 1 ? fix(s, 2) + ' s' : fix(s * 1000, s < .01 ? 1 : 0) + ' ms'
+const clock = sec => { const d = new Date(sec * 1000), h = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? h : h + ', ' + d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) }
+
+// ---------------------------------------------------------------- server
+
+async function ask(what, data = {}) {
+  let r
+  try { r = await fetch('?', { method: 'POST', headers: { 'X-InitDev': '1' }, body: new URLSearchParams({ do: what, ...data }) }) } catch (e) { throw { kind: 'off' } }
+  let d = null
+  try { d = await r.json() } catch (e) {}
+  if (!r.ok || !d) throw d && d.kind ? d : { kind: r.status >= 500 ? 'off' : 'other', error: 'HTTP ' + r.status }
+  return d
+}
+
+// ---------------------------------------------------------------- drawing
+
+let home = { databases: [], slow: { on: false } }, at = {}, turn = 0
+const go = (...p) => { location.hash = '#/' + p.map(encodeURIComponent).join('/') }
+const filter = () => $('find').value.trim().toLowerCase()
+const note = (title, lines = [], ...more) => el('div', 'note', Object.assign(el('img'), { src: '?icon=logo', alt: '' }), el('h2', '', title), lines.map(l => el('p', '', l)), more)
+const cmd = s => el('p', '', el('code', '', s))
+function problem(e, cls = 'err') {
+  if (e.kind === 'off') return note(t('off'), [t('offHow')])
+  if (e.kind === 'readonly') return el('div', cls, t('readonly') + '\n' + 'dev db ' + (at.db || '<name>') + ' "..."')
+  return el('div', cls, e.kind === 'timeout' ? t('timeout') : e.error || String(e))
+}
+function menu() {
+  const f = filter(), item = (key, name, pic, side, on, act) => { const b = button('', '', act); b.append(icon(pic), el('span', 'name', name), side || ''); b.dataset.key = key; if (on) b.setAttribute('aria-current', 'page'); return b }
+  const key = document.activeElement?.dataset?.key
+  const l = home.databases.filter(d => !f || d.name.toLowerCase().includes(f) || d.name === at.db)
+  $('menu').replaceChildren(item('home', t('home'), 'all', null, at.page === 'home', () => go()),
+    item('slow', t('slow'), 'slow', home.slow.on ? el('span', 'num rec', t('recording')) : null, at.page === 'slow', () => go('slow')),
+    ...(l.length ? [el('h2', '', t('dbs')), ...l.map(d => item('d:' + d.name, d.name, 'db', el('span', 'num', size(d.size)), at.db === d.name, () => go('db', d.name)))] : []))
+  if (key) [...document.querySelectorAll('#menu [data-key]')].find(b => b.dataset.key === key)?.focus()
+}
+function head(title, sub, tabs = []) {
+  $('title').replaceChildren(el('h1', '', title), ...(sub ? [el('span', 'sub', sub)] : []))
+  $('tabs').replaceChildren(...tabs.map(([name, on, act]) => { const b = button('', name, act); b.setAttribute('aria-pressed', on); return b }))
+  document.title = (at.table || at.db || (at.page === 'slow' ? t('slow') : '')) + (at.table || at.db || at.page === 'slow' ? ' - ' : '') + 'InitDev DB'
+}
+const body = (...kids) => $('body').replaceChildren(...kids.flat().filter(Boolean))
+// cols: [label, key, class]. A click on a heading sorts by it
+function sortable(cols, list, state, row) {
+  const [by, dir] = state.sort, sorted = [...list].sort((a, b) => { const x = a[by], y = b[by]; return (typeof x === 'string' ? x.localeCompare(y, undefined, { numeric: true }) : (x ?? -1) - (y ?? -1)) * dir })
+  const h = cols.map(([label, key, cls]) => { const th = el('th', cls || ''); if (key) { const b = button('', label + (by === key ? (dir > 0 ? ' ↑' : ' ↓') : ''), () => { state.sort = [key, by === key ? -dir : typeof list[0]?.[key] === 'string' ? 1 : -1]; render() }); th.append(b); if (by === key) th.setAttribute('aria-sort', dir > 0 ? 'ascending' : 'descending') } else th.append(label); return th })
+  return el('table', '', el('thead', '', el('tr', '', h)), el('tbody', '', sorted.map(row)))
+}
+const share = (n, all) => { const d = el('div'); d.style.width = (all ? Math.max(0, n / all * 100) : 0) + '%'; return el('td', 'share', d) }
+const homeSort = { sort: ['size', -1] }, tableSort = { sort: ['total', -1] }
+
+let render = () => {}
+function showHome() {
+  render = () => {
+    const f = filter(), l = home.databases.filter(d => !f || d.name.toLowerCase().includes(f)), all = home.databases.reduce((n, d) => n + d.size, 0)
+    head(t('home'), home.databases.length ? size(all) : '')
+    if (!home.databases.length) return body(note(t('noDbs'), [t('noDbsHow')], cmd('dev new my-site --db')))
+    if (!l.length) return body(note(t('noMatch')))
+    const top = Math.max(...l.map(d => d.size))
+    body(sortable([[t('db'), 'name'], [t('usedBy'), null, 'wide'], [t('count'), 'tables', 'r'], [t('size'), 'size', 'r'], ['', null, 'share']], l, homeSort, d =>
+      el('tr', '', el('td', '', button('open', d.name, () => go('db', d.name))), el('td', 'wide' + (d.sites.length ? '' : ' dim'), d.sites.length ? d.sites.join(', ') : t('nobody')), el('td', 'r', num(d.tables)), el('td', 'r', size(d.size)), share(d.size, top))))
+  }
+  render()
+}
+
+const dbTabs = on => ['tables', 'changes', 'query'].map(k => [t(k), k === on, () => k === 'tables' ? go('db', at.db) : go('db', at.db, k)])
+const wait = () => body(note(t('loading')))
+// Runs a request and draws the answer, unless the reader has moved on
+async function load(work, quiet) {
+  const me = ++turn
+  if (!quiet) wait()
+  try { const draw = await work(); if (me === turn) { render = draw; draw() } }
+  catch (e) { if (me === turn && !(quiet && e.kind === 'off')) { render = () => body(problem(e)); render() } }
+}
+const showTables = quiet => load(async () => {
+  const { tables } = await ask('tables', { db: at.db })
+  tables.forEach(x => { x.total = x.data + x.index })
+  return () => {
+    const f = filter(), l = tables.filter(x => !f || x.name.toLowerCase().includes(f) || at.db.toLowerCase().includes(f)), sum = tables.reduce((n, x) => n + x.total, 0)
+    head(at.db, t('nTables')(tables.length) + ', ' + size(sum), dbTabs('tables'))
+    if (!tables.length) return body(note(t('noTables')))
+    if (!l.length) return body(note(t('noMatch')))
+    const top = Math.max(...l.map(x => x.total))
+    body(sortable([[t('table'), 'name'], [t('rows'), 'rows', 'r'], [t('dataSize'), 'data', 'r wide'], [t('indexSize'), 'index', 'r wide'], [t('size'), 'total', 'r'], ['', null, 'share']], l, tableSort, x => {
+      const n = el('td', 'r', x.view ? el('span', 'dim', t('view')) : x.rows == null ? '-' : (x.exact ? '' : '~') + num(x.rows)); if (!x.exact) n.title = t('about')
+      return el('tr', '', el('td', '', button('open', x.name, () => go('db', at.db, 'table', x.name))), n, el('td', 'r wide', size(x.data)), el('td', 'r wide', size(x.index)), el('td', 'r', size(x.total)), share(x.total, top))
+    }))
+  }
+}, quiet)
+
+const showChanges = quiet => load(async () => {
+  const { diff } = await ask('diff', { db: at.db })
+  const setMark = async e => { e.target.disabled = true; try { await ask('mark', { db: at.db }) } catch (x) { body(problem(x)); return } showChanges() }
+  return () => {
+    head(at.db, '', dbTabs('changes'))
+    if (!diff) return body(note(t('noMark'), [t('noMarkHow')[0]], el('p', '', button('btn main', t('mark'), setMark)), el('p', '', t('noMarkHow')[1]), cmd('dev db mark ' + at.db), cmd('dev db diff ' + at.db)))
+    const names = Object.keys(diff.tables), when = clock(diff.since)
+    const tools = el('div', 'tools', el('span', 'dim', t('since')(when)), el('span', 'gap'), button('btn', t('again'), () => showChanges()), button('btn', t('remark'), setMark))
+    if (!names.length) return body(tools, note(t('same')(when)))
+    const sign = { added: '+', removed: '-', changed: '~' }
+    body(tools, names.map(n => {
+      const x = diff.tables[n], h = el('h3', x.state, el('b', 'sign', sign[x.state]), x.state === 'removed' ? n : button('open', n, () => go('db', at.db, 'table', n)))
+      if (x.state === 'added') h.append(el('span', '', t('cols')(x.columns) + (x.view ? '' : ', ' + (x.exact ? '' : '~') + t('nRows')(x.rows || 0))))
+      if (x.state === 'removed' && !x.view) h.append(el('span', '', t('had')(x.rows || 0)))
+      return el('div', 'chg', h, x.items && el('ul', '', x.items.map(i => {
+        let v
+        if (i.what === 'rows') { const d = i.to - i.from; v = el('div', '', num(i.from) + ' → ' + num(i.to) + ' (' + (d > 0 ? '+' : '') + num(d) + ')') }
+        else if (i.what === 'values') v = el('div', '', t('valuesHow'))
+        else v = el('div', 'mono', i.name ? el('b', '', i.name + '  ') : '', i.from != null && el('s', '', i.from), i.change === 'changed' ? ' → ' : '', i.to != null && i.to)
+        return el('li', i.change, el('b', 'sign', sign[i.change]), el('span', 'dim', t(i.what)), v)
+      })))
+    }))
+  }
+}, quiet)
+
+function cellView(v, open) {
+  if (v === null) return el('span', 'null', 'NULL')
+  const text = Array.isArray(v) ? v[0] : v, one = text.replace(/\s+/g, ' ')
+  if (!Array.isArray(v) && one.length < 60 && one === text) return text
+  const b = button('open', one.slice(0, 120) + (one.length > 120 || (Array.isArray(v) && !v[2]) ? '...' : ''), open)
+  b.title = t('full')
+  return b
+}
+function grid(d, onSort, full) {
+  const isNum = d.columns.map((c, i) => d.rows.length && d.rows.every(r => r[i] === null || (typeof r[i] === 'string' && /^-?\d+(\.\d+)?$/.test(r[i]))) && d.rows.some(r => r[i] !== null))
+  return el('table', 'data', el('thead', '', el('tr', '', d.columns.map((c, i) => {
+    const th = el('th', isNum[i] ? 'r' : '')
+    th.append(onSort ? button('', c + (d.sort === c ? (d.dir === 'asc' ? ' ↑' : ' ↓') : ''), () => onSort(c)) : c); return th
+  }))), el('tbody', '', d.rows.map(r => el('tr', '', r.map((v, i) => el('td', isNum[i] ? 'n' : '', cellView(v, () => full(d.columns[i], v, r))))))))
+}
+function popup(title, v) {
+  let s = Array.isArray(v) ? v[0] + (v[2] ? '\n(' + num(v[1]) + ' ' + t('bytes') + ')' : '') : v
+  if (s && /^\s*[[{]/.test(s)) try { s = JSON.stringify(JSON.parse(s), null, 2) } catch (e) {}
+  const d = $('full'); d.querySelector('b').textContent = title; d.querySelector('pre').textContent = s ?? 'NULL'
+  $('copy').textContent = t('copy'); $('shut').textContent = t('close'); if (!d.open) d.showModal(); d.querySelector('pre').scrollTop = 0
+}
+
+let list = {}   // page, sorting and filter of the table on screen
+const showRows = quiet => load(async () => {
+  const q = { page: 0, ...list }, d = await ask('rows', { db: at.db, table: at.table, ...q })
+  return () => {
+    tableHead('data')
+    const find = Object.assign(el('input'), { type: 'search', value: q.find || '', placeholder: t('contains') }), col = el('select', '', Object.assign(el('option', '', t('all')), { value: '' }), d.columns.map(c => Object.assign(el('option', '', c), { value: c })))
+    find.setAttribute('aria-label', t('contains')); col.setAttribute('aria-label', t('column')); col.value = q.in || ''
+    const search = () => { list = { ...list, page: 0, find: find.value, in: col.value }; showRows(true) }
+    find.onchange = search; col.onchange = () => { if (find.value) search() }
+    const first = q.page * 50, tools = el('div', 'tools', col, find, el('span', 'gap'), d.rows.length ? el('span', 'dim', t('range')(first + 1, first + d.rows.length)) : '',
+      button('btn', t('newer'), () => { list = { ...list, page: q.page - 1 }; showRows(true) }, !q.page), button('btn', t('older'), () => { list = { ...list, page: q.page + 1 }; showRows(true) }, !d.more))
+    const full = async (c, v, r) => {
+      if (!Array.isArray(v) || v[2] || !d.primary.length) return popup(c, v)
+      try { popup(c, (await ask('value', { db: at.db, table: at.table, column: c, key: JSON.stringify(d.primary.map(p => r[d.columns.indexOf(p)])) })).value) } catch (e) { popup(c, v) }
+    }
+    body(tools, d.rows.length ? grid(d, c => { list = { ...list, page: 0, sort: c, dir: d.sort === c && d.dir === 'desc' ? 'asc' : 'desc' }; showRows(true) }, full) : note(q.find ? t('noMatch') : t('noRows')))
+  }
+}, quiet)
+const showStructure = () => load(async () => {
+  const d = await ask('structure', { db: at.db, table: at.table })
+  const part = (title, o) => Object.keys(o).length ? [el('h2', 'sec', title), el('table', '', el('tbody', '', Object.entries(o).map(([k, v]) => el('tr', '', el('td', '', el('b', 'mono', k)), el('td', 'mono', v)))))] : []
+  return () => { tableHead('structure'); body(part(t('column'), d.columns), part(t('indexes'), d.indexes), part(t('keys'), d.keys), el('h2', 'sec', t('sql')), el('div', 'block', el('pre', '', d.sql))) }
+})
+function tableHead(on) {
+  head([button('', at.db, () => go('db', at.db)), el('i', '', '/'), at.table], '', [['data', () => go('db', at.db, 'table', at.table)], ['structure', () => go('db', at.db, 'table', at.table, 'structure')]].map(([k, f]) => [t(k), k === on, f]))
+}
+
+let pending = null   // a query handed over by "Explain"
+function showQuery() {
+  turn++
+  const box = Object.assign(el('textarea'), { id: 'sql', spellcheck: false, placeholder: t('sqlHint') }), out = el('div'), info = el('span', 'dim', t('runKey'))
+  box.setAttribute('aria-label', 'SQL')
+  box.value = pending || store.get('sql:' + at.db) || ''
+  const run = async () => {
+    const db = at.db, sql = box.value.trim()
+    if (!sql || go1.disabled) return
+    store.set('sql:' + db, sql); go1.disabled = true; info.textContent = t('loading')
+    try { const d = await ask('query', { db, sql }); info.textContent = d.columns.length ? t('result')(d.rows.length, d.more, time(d.seconds)) : t('done'); out.replaceChildren(d.columns.length ? grid(d, null, (c, v) => popup(c, v)) : '') }
+    catch (e) { info.textContent = ''; out.replaceChildren(problem(e)) }
+    go1.disabled = false
+  }
+  const go1 = button('btn main', t('run'), run)
+  box.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run() } }
+  render = () => { head(at.db, '', dbTabs('query')); go1.textContent = t('run') }
+  render(); body(box, el('div', 'tools', go1, info), out); box.focus()
+  if (pending) { pending = null; run() }
+}
+
+let slowDb = '', limit = store.get('limit') || '0.1'
+const showSlow = quiet => load(async () => {
+  const d = await ask('slow', { db: slowDb }); home.slow = d.slow; schedule(); menu()
+  return () => {
+    head(t('slow'), d.slow.on ? t('recording') + ': ' + (d.slow.seconds > 0 ? '≥ ' + time(d.slow.seconds) : t('every')) : '')
+    const sec = el('select', '', [['0.05', '50 ms'], ['0.1', '100 ms'], ['0.5', '500 ms'], ['1', '1 s'], ['0', t('every')]].map(([v, n]) => Object.assign(el('option', '', n), { value: v })))
+    sec.value = limit; sec.setAttribute('aria-label', t('limit')); sec.onchange = () => { limit = sec.value; store.set('limit', limit) }
+    const dbs = el('select', '', Object.assign(el('option', '', t('allDbs')), { value: '' }), home.databases.map(x => Object.assign(el('option', '', x.name), { value: x.name }))); dbs.value = slowDb; dbs.setAttribute('aria-label', t('db'))
+    dbs.onchange = () => { slowDb = dbs.value; showSlow(true) }
+    const act = (what, data) => async e => { e.target.disabled = true; try { await ask(what, data && data()) } catch (x) { body(problem(x)); return } showSlow(true) }
+    const start = [el('span', 'dim', t('limit')), sec, button('btn main', t('on'), act('slow-on', () => ({ seconds: limit })))]
+    if (!d.slow.on && !d.list.length) return body(note(t('slowOff'), t('slowHow'), el('div', 'tools', el('span', 'gap'), start, el('span', 'gap'))))
+    const stay = $('body').scrollTop
+    body(el('div', 'tools', dbs, el('span', 'gap'), d.list.length ? button('btn', t('clear'), act('slow-clear')) : '', d.slow.on ? button('btn main', t('stop'), act('slow-off')) : start),
+      d.list.length ? '' : note(t('noSlow'), [t('noSlowHow')]),
+      d.list.map(x => el('div', 'slow', el('div', 'meta', el('b', '', x.db || '-'), el('b', '', t('times')(x.count)), el('span', '', t('total') + ' ' + time(x.total)), el('span', '', t('slowest') + ' ' + time(x.max)), el('span', '', t('examined')(x.examined, x.sent)), el('span', '', x.last.slice(11, 19))),
+        el('pre', 'sql', x.query), x.db && /^\s*(\(|\/\*.*?\*\/\s*)*(select|with)\b/i.test(x.sample) ? button('btn', t('explain'), () => { pending = 'EXPLAIN ' + x.sample; go('db', x.db, 'query') }) : '')),
+      d.capped ? el('p', 'note', t('capped')) : '')
+    $('body').scrollTop = stay
+  }
+}, quiet)
+
+// ---------------------------------------------------------------- addresses and controls
+
+// #/   #/slow   #/db/shop   #/db/shop/changes   #/db/shop/query   #/db/shop/table/wp_posts[/structure]
+async function route() {
+  const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
+  const was = at.db + '/' + at.table
+  at = p[0] === 'db' && p[1] ? { page: 'db', db: p[1], tab: p[2] || 'tables', table: p[2] === 'table' ? p[3] : undefined, sub: p[4] } : { page: p[0] === 'slow' ? 'slow' : 'home' }
+  if (was !== at.db + '/' + at.table) list = {}
+  $('body').scrollTop = 0; menu(); schedule()
+  await show()
+}
+async function show(quiet) {
+  if (!quiet) { head(at.table || at.db || t(at.page === 'slow' ? 'slow' : 'home'), ''); wait() }
+  if (at.page === 'home') return load(async () => { home = await ask('home'); menu(); schedule(); return showHome }, quiet)
+  if (!home.databases.length || quiet) ask('home').then(h => { home = h; menu() }).catch(() => {})
+  if (at.page === 'slow') return showSlow(quiet)
+  if (at.table) return at.sub === 'structure' ? showStructure() : showRows(quiet)
+  if (at.tab === 'changes') return showChanges(quiet)
+  if (at.tab === 'query') { if (!quiet) showQuery(); return }
+  return showTables(quiet)
+}
+// Asks again only on "Slow queries" while recording, and only while the page is visible
+let timer = null
+function schedule() { clearInterval(timer); timer = at.page === 'slow' && home.slow.on && !document.hidden ? setInterval(() => { if (!document.activeElement || document.activeElement.tagName !== 'SELECT') showSlow(true) }, 3000) : null }
+// Coming back to this tab shows the current state, for example after a migration
+document.addEventListener('visibilitychange', () => { schedule(); if (!document.hidden && !$('full').open) show(true) })
+
+function translate() {
+  document.documentElement.lang = lang
+  $('find').placeholder = t('find'); $('find').setAttribute('aria-label', t('find'))
+  $('safe').lastElementChild.textContent = t('safe'); $('safe').title = t('safe'); $('brand').title = t('hub')
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
+}
+document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; store.set('lang', lang); translate(); menu(); render() } })
+$('find').oninput = () => { menu(); if (at.page === 'home' || (at.page === 'db' && at.tab === 'tables' && !at.table)) render() }
+$('shut').onclick = () => $('full').close()
+$('full').onclick = e => { if (e.target === $('full')) $('full').close() }
+$('copy').onclick = async () => {
+  const s = $('full').querySelector('pre')
+  // Browsers offer the clipboard on https:// and localhost only
+  try { await navigator.clipboard.writeText(s.textContent) } catch (e) { getSelection().selectAllChildren(s); document.execCommand('copy') }
+  $('copy').textContent = t('copied')
+}
+addEventListener('keydown', e => { if (e.key === '/' && !e.ctrlKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); $('find').focus() } })
+addEventListener('hashchange', route)
+// The logo leads to the InitDev home page: http://localhost, or initdev.test from a .test name
+if (location.hostname.endsWith('.test')) $('brand').href = location.protocol + '//initdev.test' + (location.port ? ':' + location.port : '') + '/'
+translate(); route()
+</script>
+</body>
+</html>
