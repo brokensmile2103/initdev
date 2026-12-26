@@ -26,6 +26,7 @@ After updating, run `dev sync` once to add `mail.test` to the hosts file.
 
 - Option values with a colon, such as `--cmd="npm run dev:web"`, could be cut at the colon
 - A new site no longer takes over the PHP version and HTTPS setting of a removed site with the same name
+- The folder in which `dev start` or `dev.cmd setup` was run could not be deleted while InitDev was running
 - `dev restore` put a dump containing `USE` into the database named in the dump instead of the one asked for
 
 ## 1.1.0 - 2026-12-21

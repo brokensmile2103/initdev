@@ -1003,7 +1003,8 @@ function Start-All {
   Write-AllConfig $c
   Test-NginxConfig $c
   Remove-Item (P 'run/status.json') -Force -ErrorAction SilentlyContinue
-  if ($IsWin) { Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$Self`" __supervise" }
+  # Its own folder, not the current one: Windows does not let you delete a folder a program was started in
+  if ($IsWin) { Start-Process powershell.exe -WindowStyle Hidden -WorkingDirectory $Root -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$Self`" __supervise" }
   else { [void](Start-Hidden ([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) "-NoProfile -File $Self __supervise" $Root) }
   [void](Wait-Until { (Test-Path (P 'run/status.json')) -and (Test-Port $c.ports.db) -and (Test-Port $c.ports.http) -and (Test-Port $c.ports.redis) -and (Test-Port (Get-PhpPort $c.defaultPhp)) } 45)
   Show-Status
