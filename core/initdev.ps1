@@ -2,7 +2,7 @@
 # https://inithtml.com | Copyright (c) 2026 Init HTML | MIT License
 # Run it through dev.cmd. Works with Windows PowerShell 5.1 and later.
 
-$Version = '1.1.0'
+$Version = '1.2.0'
 $Repo = 'brokensmile2103/initdev'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -91,6 +91,19 @@ function Wait-Until([scriptblock]$test, [int]$seconds) {
   $false
 }
 
+function Format-Size([double]$bytes) {
+  if ($bytes -ge 1GB) { return '{0:N1} GB' -f ($bytes / 1GB) }
+  if ($bytes -ge 1MB) { return '{0:N0} MB' -f ($bytes / 1MB) }
+  '{0:N0} KB' -f [Math]::Ceiling($bytes / 1KB)
+}
+# Deletes a folder without following links inside it (node_modules may contain some), and including
+# read-only files (Git makes some). Returns $true if it is gone.
+function Remove-Tree([string]$path) {
+  if ($IsWin) { (Start-Hidden $env:ComSpec "/d /s /c `"rd /s /q `"$path`"`"" $Root).WaitForExit() }
+  else { Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue }
+  -not (Test-Path -LiteralPath $path)
+}
+
 function Test-Ours($process) { $process -and $process.Path -and $process.Path.StartsWith((P 'bin'), [StringComparison]::OrdinalIgnoreCase) }
 
 # Another program holding a port (IIS, XAMPP...). Returns its name, or $null if the port is free.
@@ -128,7 +141,7 @@ function Read-Config {
   $f = P 'config/initdev.json'
   if (Test-Path $f) { $c = ConvertTo-Hash ([IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json) }
   if (-not $c.defaultPhp) { $c.defaultPhp = '8.3' }
-  foreach ($k in 'sites', 'phpPins', 'ports') { if (-not $c[$k]) { $c[$k] = @{} } }
+  foreach ($k in 'sites', 'phpPins', 'ports', 'php') { if (-not $c[$k]) { $c[$k] = @{} } }
   if (-not $c.ports.http) { $c.ports.http = 80 }
   if (-not $c.ports.db) { $c.ports.db = 3306 }
   if (-not $c.ports.redis) { $c.ports.redis = 6379 }
@@ -230,6 +243,31 @@ function Find-Site($c, [string]$name) {
   if (-not $s) { Fail "No site named '$name'. See the list: dev list" }
   $s
 }
+# The database a site uses, read from its own settings. $null if it has none.
+function Get-SiteDb($c, $s) {
+  $v = @{ Name = $s.Name; Host = '127.0.0.1'; User = 'root'; Password = '' }
+  if ($s.Type -eq 'wordpress') {
+    $f = Join-Path $s.Dir 'wp-config.php'
+    if (-not (Test-Path $f)) { return $null }
+    $t = [IO.File]::ReadAllText($f, $Utf8)
+    foreach ($k in @($v.Keys)) {
+      $m = [regex]::Match($t, "(?m)^\s*define\(\s*['`"]DB_$($k.ToUpperInvariant())['`"]\s*,\s*(?:'([^'`"]*)'|`"([^'`"]*)`")")
+      $v[$k] = if ($m.Success) { $m.Groups[1].Value + $m.Groups[2].Value } else { $null }
+    }
+  } elseif ($s.Type -eq 'laravel') {
+    $f = Join-Path $s.Dir '.env'
+    if (-not (Test-Path $f)) { return $null }
+    $t = [IO.File]::ReadAllText($f, $Utf8)
+    if ($t -match '(?m)^\s*DB_CONNECTION\s*=\s*["'']?(sqlite|pgsql|sqlsrv)') { return $null }
+    foreach ($p in @(@('Name', 'DATABASE'), @('Host', 'HOST'))) {
+      $m = [regex]::Match($t, "(?m)^\s*DB_$($p[1])\s*=\s*[`"']?([^`"'\r\n#]*)")
+      $v[$p[0]] = if ($m.Success) { $m.Groups[1].Value.Trim() } else { $null }
+    }
+  }
+  if (-not $v.Name) { return $null }
+  $v.Local = "$($v.Host)" -match "^(localhost|127\.0\.0\.1|::1|\[::1\])(:$($c.ports.db))?$"
+  $v
+}
 function Set-SiteOption($c, [string]$name, [hashtable]$values) {
   if (-not $c.sites[$name]) { $c.sites[$name] = @{} }
   foreach ($k in $values.Keys) { $c.sites[$name][$k] = $values[$k] }
@@ -246,9 +284,86 @@ function Read-AppState([string]$name) {
   @{}
 }
 
+# ---------------------------------------------------------------- PHP settings: dev php
+
+function Get-PhpSettings($c) {
+  $v = [ordered]@{ upload = '512M'; time = '300'; memory = '512M'; vars = '5000'; timezone = 'UTC' }
+  foreach ($k in @($v.Keys)) { if ($null -ne $c.php[$k]) { $v[$k] = "$($c.php[$k])" } }
+  $v
+}
+$PhpNames = [ordered]@{ upload = 'upload_max_filesize'; time = 'max_execution_time'; memory = 'memory_limit'; vars = 'max_input_vars'; timezone = 'date.timezone' }
+
+# The value PHP ends up with: the last line wins, so custom.ini is taken into account
+function Get-IniValue([string]$file, [string]$name) {
+  if (-not (Test-Path $file)) { return $null }
+  $m = [regex]::Matches([IO.File]::ReadAllText($file, $Utf8), "(?mi)^[ \t]*$([regex]::Escape($name))[ \t]*=[ \t]*[`"']?([^`"';\r\n]*)")
+  if ($m.Count) { $m[$m.Count - 1].Groups[1].Value.Trim() }
+}
+function ConvertTo-Mb([string]$size) {
+  if ($size -notmatch '^(\d+)\s*([kmg]?)') { return 0 }
+  $n = [double]$Matches[1]
+  switch ($Matches[2]) { 'k' { $n *= 1KB } 'm' { $n *= 1MB } 'g' { $n *= 1GB } }
+  [int64][Math]::Ceiling($n / 1MB)
+}
+# Nginx has limits of its own. They follow PHP, so an upload is never stopped before it reaches PHP.
+function Get-NginxLimits($c) {
+  $body = 512; $time = 3600
+  foreach ($m in (Get-PhpMap $c).Values) {
+    $ini = Join-Path $m.Dir 'php.ini'
+    $p = Get-IniValue $ini 'post_max_size'
+    if ($null -ne $p -and $body -ne 0) { $mb = ConvertTo-Mb $p; $body = if ($mb -eq 0) { 0 } else { [Math]::Max($body, $mb) } }
+    $t = Get-IniValue $ini 'max_execution_time'
+    if ($t -match '^\d+$') { $time = [Math]::Max($time, $(if ([int64]$t -eq 0) { 86400 } else { [int64]$t + 60 })) }
+  }
+  @{ Body = "${body}m"; Time = "${time}s" }
+}
+
+function Show-PhpSettings($c) {
+  $set = Get-PhpSettings $c
+  foreach ($m in ((Get-PhpMap $c).Values | Sort-Object { Compare-Ver $_.Minor })) {
+    Say "PHP $($m.Version)$(if ($m.Minor -eq $c.defaultPhp) { '  (default)' })"
+    foreach ($k in $PhpNames.Keys) {
+      $now = Get-IniValue (Join-Path $m.Dir 'php.ini') $PhpNames[$k]
+      $note = if ($now -ne $set[$k]) { 'from config\php\custom.ini or ' + $m.Minor + '.ini' } elseif ($null -ne $c.php[$k]) { 'changed' }
+      Say ('  {0,-10} {1,-20} {2,-22} {3}' -f $k, $now, $PhpNames[$k], $note).TrimEnd()
+    }
+  }
+  Say '  Change one: dev php set upload 1G   |   back to the default: dev php reset [name]'
+}
+function Invoke-PhpSettings([string]$what, [string]$key, [string]$value) {
+  $c = Read-Config
+  if (-not $what) { Show-PhpSettings $c; return }
+  $usage = "Usage: dev php | dev php set <name> <value> | dev php reset [name]`nNames: $($PhpNames.Keys -join ', '). Put any other setting in config\php\custom.ini, then run: dev sync"
+  if ($what -notin 'set', 'reset' -or ($key -and -not $PhpNames.Contains($key)) -or ($what -eq 'set' -and (-not $key -or -not $value))) { Fail $usage }
+  if ($what -eq 'reset') {
+    if ($key) { $c.php.Remove($key) } else { $c.php = @{} }
+  } else {
+    if ($key -in 'upload', 'memory') {
+      $value = $value.ToUpperInvariant() -replace 'B$', ''
+      if ($value -match '^\d+$') { $value += 'M' }
+      if ($value -notmatch '^[1-9]\d{0,5}[KMG]$' -and -not ($key -eq 'memory' -and $value -eq '-1')) { Fail "'$value' is not a size. Examples: 64M, 512M, 2G$(if ($key -eq 'memory') { ', or -1 for no limit' })" }
+    } elseif ($key -eq 'timezone') {
+      $code = 'foreach (DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC) as $z) { if (!strcasecmp($z, $argv[1])) { echo $z; exit; } }'
+      $zone = "$(Invoke-Native (Get-PhpExe $c) @('-n', '-r', $code, '--', $value))"
+      if (-not $zone) { Fail "PHP does not know the time zone '$value'. Example: Asia/Ho_Chi_Minh. Full list: https://www.php.net/timezones" }
+      $value = $zone
+    } elseif ($value -notmatch '^\d{1,6}$' -or ($key -eq 'vars' -and [int]$value -lt 1)) { Fail "'$value' is not a whole number$(if ($key -eq 'time') { ' of seconds (0 = no limit)' })" }
+    $c.php[$key] = $value
+  }
+  Save-Config $c
+  Sync-All $c
+  if (Test-Running) { [void](Wait-Until { Test-Port (Get-PhpPort $c.defaultPhp) } 15) }
+  Show-PhpSettings $c
+  if ($what -eq 'set') {
+    foreach ($m in (Get-PhpMap $c).Values) {
+      if ((Get-IniValue (Join-Path $m.Dir 'php.ini') $PhpNames[$key]) -ne $value) { Warn "PHP $($m.Minor) keeps the value from config\php\custom.ini or config\php\$($m.Minor).ini. Remove the line there to use $value." }
+    }
+  }
+}
+
 # ---------------------------------------------------------------- generated configuration
 
-function Write-PhpIni($php) {
+function Write-PhpIni($c, $php) {
   $ext = Join-Path $php.Dir 'ext'
   $ini = Join-Path $php.Dir 'php.ini'
   if ((Test-Path $ini) -and -not (Select-String -LiteralPath $ini -Pattern '^; InitDev' -Quiet)) { Move-Item $ini "$ini.orig" -Force }
@@ -263,13 +378,14 @@ function Write-PhpIni($php) {
   if (Test-Path (Join-Path $ext 'php_opcache.dll')) { $l.Add('zend_extension = opcache') }
   $cache = P "tmp/opcache/$($php.Minor)"
   foreach ($d in $cache, (P 'tmp/php'), (P 'tmp/sessions')) { Ensure-Dir $d }
-  $ca = Fwd (P $(if ((Read-Config).https -and (Test-Path (P 'config/ssl/cacert.pem'))) { 'config/ssl/cacert.pem' } else { 'bin/tools/cacert.pem' }))
+  $ca = Fwd (P $(if ($c.https -and (Test-Path (P 'config/ssl/cacert.pem'))) { 'config/ssl/cacert.pem' } else { 'bin/tools/cacert.pem' }))
+  $set = Get-PhpSettings $c
   $l.Add(@"
-memory_limit = 512M
-max_execution_time = 300
-max_input_vars = 5000
-post_max_size = 512M
-upload_max_filesize = 512M
+memory_limit = $($set.memory)
+max_execution_time = $($set.time)
+max_input_vars = $($set.vars)
+post_max_size = $((ConvertTo-Mb $set.upload) + 8)M
+upload_max_filesize = $($set.upload)
 display_errors = On
 display_startup_errors = On
 log_errors = On
@@ -278,7 +394,7 @@ error_log = "$(Fwd (P "logs/php-$($php.Minor).log"))"
 sys_temp_dir = "$(Fwd (P 'tmp/php'))"
 upload_tmp_dir = "$(Fwd (P 'tmp/php'))"
 session.save_path = "$(Fwd (P 'tmp/sessions'))"
-date.timezone = UTC
+date.timezone = $($set.timezone)
 cgi.fix_pathinfo = 1
 curl.cainfo = "$ca"
 openssl.cafile = "$ca"
@@ -287,10 +403,37 @@ opcache.revalidate_freq = 0
 opcache.file_cache = "$(Fwd $cache)"
 opcache.file_cache_fallback = 1
 "@)
-  foreach ($f in (P 'config/php/custom.ini'), (P "config/php/$($php.Minor).ini")) {
-    if (Test-Path $f) { $l.Add("; --- $(Split-Path $f -Leaf)"); $l.Add([IO.File]::ReadAllText($f, $Utf8)) }
+  $own = foreach ($f in (P 'config/php/custom.ini'), (P "config/php/$($php.Minor).ini")) {
+    if (Test-Path $f) { "; --- $(Split-Path $f -Leaf)"; [IO.File]::ReadAllText($f, $Utf8) }
   }
+  # mail() hands messages to the mail page, unless the user set up a mail server or program
+  if ("$($own -join "`n")" -notmatch '(?mi)^[ \t]*(SMTP|sendmail_path)[ \t]*=') { $l.Add("sendmail_path = '$(Get-SendmailCommand (Join-Path $php.Dir 'php.exe'))'") }
+  foreach ($x in $own) { $l.Add($x) }
   Save-Text $ini (($l -join "`n") + "`n")
+}
+
+# ---------------------------------------------------------------- mail page
+# core/mail/catch.php saves what PHP sends with mail(), core/mail/index.php shows it.
+# Both use what is already running, there is no extra service.
+
+function Get-SendmailCommand([string]$php) { "`"$php`" -n `"$(P 'core/mail/catch.php')`" -t" }
+# mail.test, or nothing if the user has a site named "mail"
+function Get-MailHost($c) { if (@(Get-Sites $c | ForEach-Object Name) -notcontains 'mail') { 'mail.test' } }
+function Get-MailUrl($c) {
+  $h = Get-MailHost $c
+  if ($h -and [IO.File]::ReadAllText((Get-HostsPath), $Latin1) -match "(?m)^[ \t]*127\.0\.0\.1[ \t]+$([regex]::Escape($h))\b") { return "http://$h" }
+  'http://localhost/mail/'
+}
+function Get-MailConf($c, [string]$path) {
+  "        location $path {`n            root `"$(Fwd (P 'core/mail'))`";`n            rewrite ^ /index.php break;`n            include `"$(Fwd (P 'config/nginx/fastcgi.conf'))`";`n            fastcgi_pass 127.0.0.1:$(Get-PhpPort $c.defaultPhp);`n        }"
+}
+function Open-Mail {
+  Assert-Running
+  $c = Read-Config
+  $url = Get-MailUrl $c
+  Say $url
+  if ((Get-MailHost $c) -and $url -notlike '*mail.test') { Say '  To use the shorter http://mail.test, run dev sync once.' }
+  Start-Process $url
 }
 
 function Test-Ipv6Loopback {
@@ -400,9 +543,11 @@ function Write-NginxConfig($c) {
   $sites = P 'config/nginx/sites'
   Ensure-Dir $sites
   foreach ($d in 'run/nginx/logs', 'run/nginx/temp') { Ensure-Dir (P $d) }
+  $limit = Get-NginxLimits $c
+  $mailHost = Get-MailHost $c
   $mime = [IO.File]::ReadAllText((Join-Path $src 'mime.types'), $Utf8)
   Save-Text (P 'config/nginx/mime.types') $mime
-  Save-Text (P 'config/nginx/fastcgi.conf') ([IO.File]::ReadAllText((Join-Path $src 'fastcgi.conf'), $Utf8) + "`nfastcgi_read_timeout 3600s;`nfastcgi_buffers 32 32k;`nfastcgi_buffer_size 64k;`n")
+  Save-Text (P 'config/nginx/fastcgi.conf') ([IO.File]::ReadAllText((Join-Path $src 'fastcgi.conf'), $Utf8) + "`nfastcgi_read_timeout $($limit.Time);`nfastcgi_buffers 32 32k;`nfastcgi_buffer_size 64k;`n")
   Save-Text (P 'config/nginx/nginx.conf') @"
 # Generated by InitDev. Per-site rules: config/nginx/custom/<name>.conf
 $(if (-not $IsWin) { 'user root;' })
@@ -416,7 +561,7 @@ http {
     charset utf-8;
     access_log off;
     server_tokens off;
-    client_max_body_size 512m;
+    client_max_body_size $($limit.Body);
     server_names_hash_bucket_size 128;
     keepalive_timeout 65;
     gzip on;
@@ -429,7 +574,10 @@ $(if (Test-HttpsReady $c) { "        listen 127.0.0.1:$($c.ports.https) ssl defa
         server_name _;
         root "$(Fwd (P 'core/pages'))";
         location / { try_files /index.html =404; }
+        location = /mail { return 302 http://`$http_host/mail/; }
+$(Get-MailConf $c '^~ /mail/')
     }
+$(if ($mailHost) { "    server {`n        listen 127.0.0.1:$($c.ports.http);`n$(if (Test-HttpsReady $c) { "        listen 127.0.0.1:$($c.ports.https) ssl;`n" })        server_name $mailHost;`n$(Get-MailConf $c '/')`n    }" })
     include "$(Fwd $sites)/*.conf";
 }
 "@
@@ -475,7 +623,7 @@ function Write-AllConfig($c) {
     if ($s.Type -in 'node', 'app' -and -not $s.Port) { Set-SiteOption $c $s.Name @{ port = Get-FreeAppPort $c }; $dirty = $true }
   }
   if ($dirty) { Save-Config $c }
-  foreach ($m in (Get-PhpMap $c).Values) { Write-PhpIni $m }
+  foreach ($m in (Get-PhpMap $c).Values) { Write-PhpIni $c $m }
   Write-DbConfig $c
   Write-RedisConfig $c
   # Never from the supervisor: started by Windows, it may not see the user's profile folder
@@ -501,7 +649,7 @@ function Test-HttpsReady($c) { [bool]$c.https -and (Test-Path (P 'config/ssl/sit
 
 # Issues a certificate covering every site. Returns $true if anything changed.
 function Update-Certificate($c) {
-  $names = @(Get-Sites $c | ForEach-Object Host)
+  $names = @(Get-Sites $c | ForEach-Object Host) + @(Get-MailHost $c | Where-Object { $_ })
   if (-not $names.Count) { $names = @('initdev.test') }
   Save-Text (P 'run/cert-hosts.txt') (($names -join "`n") + "`n")
   $out = Invoke-Native (Get-PhpExe $c) @((P 'core/cert.php'), (Fwd (Get-CaDir)), (Fwd (P 'config/ssl')), (Fwd (P 'run/cert-hosts.txt')))
@@ -569,13 +717,22 @@ function Disable-Https($c) {
   if ($was) { Start-All }
 }
 
+function Get-WpArgs($s) { @((P 'bin/tools/wp-cli.phar'), "--path=$($s.Dir)", '--allow-root', '--skip-plugins', '--skip-themes') }
+# Replaces addresses in a WordPress database, also inside serialized values and in JSON (https:\/\/)
+function Update-WpUrls([string]$php, [string[]]$wp, [string[]]$from, [string]$to) {
+  foreach ($f in $from) {
+    foreach ($pair in @(@($f, $to), @($f.Replace('/', '\/'), $to.Replace('/', '\/')))) {
+      Invoke-Live $php ($wp + @('search-replace', $pair[0], $pair[1], '--all-tables-with-prefix', '--skip-columns=guid', '--report-changed-only'))
+    }
+  }
+}
 # Changes a site's own address between http:// and https://
 function Set-SiteScheme($c, $s, [string]$to) {
   $from = if ($to -eq 'https') { 'http' } else { 'https' }
   if ($s.Type -eq 'wordpress') {
     Assert-Running
     $php = Get-PhpExe $c $s.Php
-    $wp = @((P 'bin/tools/wp-cli.phar'), "--path=$($s.Dir)", '--allow-root', '--skip-plugins', '--skip-themes')
+    $wp = Get-WpArgs $s
     $dir = P ('backup/{0}-{1}-{2:yyyyMMdd-HHmmss}' -f $s.Name, $to, (Get-Date))
     Ensure-Dir $dir
     $db = @(Invoke-Native $php ($wp + @('config', 'get', 'DB_NAME')))[-1]
@@ -584,9 +741,7 @@ function Set-SiteScheme($c, $s, [string]$to) {
     $file = Join-Path $dir "$db.sql"
     Export-Db $c $c.ports.db $db $file
     Ok "Database backup: $file"
-    foreach ($pair in @(@("${from}://$($s.Host)", "${to}://$($s.Host)"), @("${from}:\/\/$($s.Host)", "${to}:\/\/$($s.Host)"))) {
-      Invoke-Live $php ($wp + @('search-replace', $pair[0], $pair[1], '--all-tables-with-prefix', '--skip-columns=guid', '--report-changed-only'))
-    }
+    Update-WpUrls $php $wp @("${from}://$($s.Host)") "${to}://$($s.Host)"
     $conf = Join-Path $s.Dir 'wp-config.php'
     if ((Test-Path $conf) -and (Select-String -LiteralPath $conf -Pattern "^\s*define\(\s*['""]WP_(HOME|SITEURL)" -Quiet)) { Warn "wp-config.php defines WP_HOME or WP_SITEURL. Change it to ${to}:// yourself." }
     [void](Invoke-Native (Join-Path (Get-RedisDir $c) 'redis-cli.exe') @('-h', '127.0.0.1', '-p', "$($c.ports.redis)", 'flushall'))
@@ -658,6 +813,8 @@ function Get-WantedServices($c) {
     if (-not $map[$v]) { continue }
     $w["php-$v"] = @{
       Exe = (Join-Path $map[$v].Dir 'php-cgi.exe'); Args = "-b 127.0.0.1:$(Get-PhpPort $v) -c `"$(Join-Path $map[$v].Dir 'php.ini')`""; Port = (Get-PhpPort $v)
+      # PHP reads php.ini only when it starts, so a changed file means a restart of PHP alone
+      Sig = [IO.File]::ReadAllText((Join-Path $map[$v].Dir 'php.ini')).GetHashCode()
       Env = @{ PHP_FCGI_CHILDREN = 5; PHP_FCGI_MAX_REQUESTS = 0 }
     }
   }
@@ -749,6 +906,7 @@ function Invoke-Supervisor {
     Remove-Item $stopFile, $reloadFile -Force -ErrorAction SilentlyContinue
     $c = Read-Config
     Stop-Leftovers $c
+    Limit-Logs 10MB 1MB
     Write-AllConfig $c
     $wanted = Get-WantedServices $c
     $lastJson = ''
@@ -760,15 +918,18 @@ function Invoke-Supervisor {
       if ($reload) { $c = Read-Config; $wanted = Get-WantedServices $c }
 
       foreach ($n in @($state.Keys)) {
-        if (-not $wanted.Contains($n) -or $wanted[$n].Exe -ne $state[$n].Exe) {
-          if ($state[$n].Proc) { Write-Log "Stopping $n"; Stop-Service2 $n $state[$n] $c }
+        if (-not $wanted.Contains($n) -or $wanted[$n].Exe -ne $state[$n].Exe -or $wanted[$n].Sig -ne $state[$n].Sig) {
+          if ($state[$n].Proc) {
+            Write-Log "Stopping $n"; Stop-Service2 $n $state[$n] $c
+            if ($n -like 'php-*') { $old = $state[$n].Port; [void](Wait-Until { -not (Test-Port $old) } 5) }
+          }
           $state.Remove($n)
         }
       }
 
       foreach ($n in @($wanted.Keys)) {
         $w = $wanted[$n]
-        if (-not $state[$n]) { $state[$n] = @{ Exe = $w.Exe; Proc = $null; Fails = 0; Next = [DateTime]::MinValue; Error = ''; Port = $w.Port } }
+        if (-not $state[$n]) { $state[$n] = @{ Exe = $w.Exe; Sig = $w.Sig; Proc = $null; Fails = 0; Next = [DateTime]::MinValue; Error = ''; Port = $w.Port } }
         $st = $state[$n]
         if ($st.Proc -and -not $st.Proc.HasExited) {
           if ($st.Fails -and ((Get-Date) - $st.Started).TotalSeconds -gt 60) { $st.Fails = 0 }
@@ -889,7 +1050,7 @@ function Get-HostsPath { if ($env:INITDEV_HOSTS) { $env:INITDEV_HOSTS } else { "
 function Get-HostsText($c) {
   $old = [IO.File]::ReadAllText((Get-HostsPath), $Latin1)
   $clean = [regex]::Replace($old, '(?ms)^# InitDev BEGIN.*?^# InitDev END[^\r\n]*(\r?\n)?', '')
-  $names = @(Get-Sites $c | ForEach-Object { "127.0.0.1`t$($_.Host)" })
+  $names = @(@(Get-Sites $c | ForEach-Object Host) + @(Get-MailHost $c) | Where-Object { $_ } | ForEach-Object { "127.0.0.1`t$_" })
   if (-not $names.Count) { return @{ Old = $old; New = $clean } }
   if ($clean.Length -and -not $clean.EndsWith("`n")) { $clean += "`r`n" }
   @{ Old = $old; New = $clean + "# InitDev BEGIN`r`n" + ($names -join "`r`n") + "`r`n# InitDev END`r`n" }
@@ -1112,7 +1273,10 @@ function Export-Db($c, [int]$port, [string]$db, [string]$file) {
 
 # Make MySQL 8 dumps loadable in MariaDB. Only touches the schema, never the data rows.
 function Convert-Dump([string]$src, [string]$dst) {
-  $r = New-Object IO.StreamReader $src, $Latin1
+  $in = [IO.File]::OpenRead($src)
+  if ($src -like '*.gz') { $in = New-Object IO.Compression.GZipStream $in, ([IO.Compression.CompressionMode]::Decompress) }
+  $r = New-Object IO.StreamReader $in, $Latin1
+  $use = ''
   $w = New-Object IO.StreamWriter $dst, $false, $Latin1
   $w.NewLine = "`n"
   try {
@@ -1121,6 +1285,12 @@ function Convert-Dump([string]$src, [string]$dst) {
       if ($line.StartsWith('INSERT ')) { $w.WriteLine($line); continue }
       if ($line.Contains('0900')) {
         $line = $line -replace 'utf8mb4_0900_(bin|as_cs)', 'utf8mb4_bin' -replace 'utf8mb4_(?:\w+_)?0900_\w+', 'utf8mb4_unicode_520_ci'
+      }
+      # The dump goes into the database that was asked for, not the one it names
+      if ($line -match '^CREATE DATABASE .*;\s*$') { continue }
+      if ($line -match '^USE `(.+)`;\s*$') {
+        if ($use -and $use -ne $Matches[1]) { Fail "This file contains several databases ($use, $($Matches[1])...). Export them one by one." }
+        $use = $Matches[1]; continue
       }
       if ($line -match '^SET @@(GLOBAL\.GTID_PURGED|SESSION\.SQL_LOG_BIN)') { continue }
       $w.WriteLine($line)
@@ -1142,28 +1312,244 @@ function Import-Dump($c, [int]$port, [string]$file, [string]$db) {
   } finally { Remove-Item $tmp, $err -Force -ErrorAction SilentlyContinue }
 }
 
-function Invoke-Backup([string]$dest) {
+function Invoke-Backup([string]$dest, $only) {
   $c = Read-Config
+  if ($only -is [bool]) { Fail 'Usage: dev backup [folder] [--db=name]' }
   if (-not $dest) { $dest = P 'backup' }
-  $dir = Join-Path $dest ('InitDev-{0:yyyyMMdd-HHmmss}' -f (Get-Date))
+  $stamp = '{0:yyyyMMdd-HHmmss}' -f (Get-Date)
+  if ($only) {
+    Ensure-Dir $dest
+    $file = Join-Path (Resolve-Path $dest).ProviderPath "$only-$stamp.sql"
+    Use-Db $c {
+      param($port)
+      if ((Get-UserDbs $c $port) -notcontains $only) { Fail "There is no database named '$only'. Available: $((Get-UserDbs $c $port) -join ', ')" }
+      Export-Db $c $port $only $file
+    }
+    Ok $file
+    return
+  }
+  $dir = Join-Path $dest "InitDev-$stamp"
   Step "Backing up databases to $dir"
   Use-Db $c { param($port) Export-Dbs $c $port $dir }
   Copy-Item (P 'config/initdev.json') $dir
   Say 'Done. The code in www is not part of this backup.'
 }
-function Invoke-Restore([string]$file, [string]$db, [bool]$force) {
-  if (-not $file -or -not (Test-Path $file)) { Fail 'Usage: dev restore <file.sql> [database] [--force]' }
-  if (-not $db) { $db = [IO.Path]::GetFileNameWithoutExtension($file) }
-  if ($db -notmatch '^[\w-]+$') { Fail "Invalid database name: $db" }
+function Invoke-Restore([string]$file, [string]$db, $o) {
+  $usage = 'Usage: dev restore <file.sql|file.sql.gz> [database] [--force]   or: dev restore <file> <site> --url=https://old-address.com [--force]'
+  if (-not $file -or -not (Test-Path $file)) { Fail $usage }
   $c = Read-Config
   $file = (Resolve-Path $file).ProviderPath
+  if ($o.Contains('url')) { if (-not $db) { Fail $usage }; Restore-WpSite $c $file (Find-Site $c $db) ([string]$o.url) ([bool]$o.force); return }
+  if (-not $db) { $db = (Split-Path $file -Leaf) -replace '(\.sql)?(\.gz)?$', '' }
+  if ($db -notmatch '^[\w-]+$') { Fail "Invalid database name: $db. Add one: dev restore <file> <database>" }
   Use-Db $c {
     param($port)
     New-Db $c $port $db
-    if ((Get-TableCount $c $port $db) -and -not $force) { Fail "Database $db already has tables. Add --force to import into it anyway." }
+    if ((Get-TableCount $c $port $db) -and -not $o.force) { Fail "Database $db already has tables. Add --force to import into it anyway." }
     Import-Dump $c $port $file $db
     Ok "$db ($(Get-TableCount $c $port $db) tables)"
   }
+}
+function Remove-Db($c, [int]$port, [string]$name) { [void](Invoke-Sql $c $port "DROP DATABASE ``$($name.Replace('`', '``'))``") }
+# Cached objects of one site, stored under "<name>:"
+function Clear-SiteCache($c, [string]$name) {
+  if (-not (Test-Port $c.ports.redis)) { return }
+  $lua = "for _,k in ipairs(redis.call('keys',ARGV[1])) do redis.call('del',k) end"
+  [void](Invoke-Native (Join-Path (Get-RedisDir $c) 'redis-cli.exe') @('-h', '127.0.0.1', '-p', "$($c.ports.redis)", 'eval', $lua, '0', "${name}:*"))
+}
+
+# Brings the database of a live WordPress site into a local site and changes its address
+function Restore-WpSite($c, [string]$file, $s, [string]$url, [bool]$force) {
+  Assert-Running
+  $url = $url.TrimEnd('/')
+  if ($url -notmatch '^https?://([^/\s:]+(?::\d+)?)(/\S*)?$') { Fail '--url is the address the site had before, for example --url=https://shop.com' }
+  $rest = $Matches[1] + $Matches[2]
+  if ($s.Type -ne 'wordpress') { Fail "--url works with WordPress sites, and $($s.Name) is a $($s.Type) site. Import without it: dev restore <file> <database>" }
+  if (-not (Test-Path (Join-Path $s.Dir 'wp-config.php'))) { Fail "www\$($s.Name) has no wp-config.php" }
+  $php = Get-PhpExe $c $s.Php
+  $wp = Get-WpArgs $s
+  $port = [int]$c.ports.db
+  $stamp = '{0:yyyyMMdd-HHmmss}' -f (Get-Date)
+  $keep = P "backup/$($s.Name)-before-restore-$stamp"
+
+  $d = Get-SiteDb $c $s
+  if (-not $d -or -not $d.Local -or $d.User -ne 'root' -or $d.Password -or $d.Name -notmatch '^[\w-]+$') {
+    # Typical for files copied from the live server
+    Say "wp-config.php of $($s.Name) has the database login of another server."
+    if (-not (Ask-Yes "Change it to the InitDev database '$($s.Name)'? The original is kept in backup." $true)) { return }
+    Ensure-Dir $keep
+    Copy-Item -LiteralPath (Join-Path $s.Dir 'wp-config.php') $keep
+    foreach ($x in @(@('DB_NAME', $s.Name), @('DB_USER', 'root'), @('DB_HOST', "127.0.0.1:$port"))) { Invoke-Live $php ($wp + @('config', 'set', $x[0], $x[1], '--type=constant')) }
+    # Not with WP-CLI: Windows PowerShell drops empty arguments
+    Set-WpPassword (Join-Path $s.Dir 'wp-config.php')
+    $d = Get-SiteDb $c $s
+    if (-not $d -or -not $d.Local -or $d.Password) { Fail 'Could not change wp-config.php. Set DB_NAME, DB_USER, DB_PASSWORD and DB_HOST yourself, then try again.' }
+  }
+  $db = $d.Name
+  New-Db $c $port $db
+  if (Get-TableCount $c $port $db) {
+    if (-not $force) { Fail "Database $db already has tables. Add --force to replace it. InitDev backs it up first." }
+    Ensure-Dir $keep
+    Export-Db $c $port $db (Join-Path $keep "$db.sql")
+    Ok "The current database is saved in $keep"
+    Remove-Db $c $port $db
+  }
+  Step "Importing $(Split-Path $file -Leaf) into $db"
+  Import-Dump $c $port $file $db
+  Ok "$(Get-TableCount $c $port $db) tables"
+
+  # Live sites often use another table prefix
+  $tables = @(Invoke-Sql $c $port "SELECT table_name FROM information_schema.tables WHERE table_schema='$db'")
+  $found = @($tables | Where-Object { $_ -match '^(.*)options$' -and $tables -contains "$($_ -replace 'options$', 'posts')" -and $tables -contains "$($_ -replace 'options$', 'postmeta')" } | ForEach-Object { $_ -replace 'options$', '' })
+  if (-not $found.Count) { Fail "This file has no WordPress tables. It was imported into $db, but no address was changed." }
+  $prefix = "$(@(Invoke-Native $php ($wp + @('config', 'get', 'table_prefix', '--type=variable')))[-1])"
+  if ($found -notcontains $prefix) {
+    $prefix = $found | Sort-Object Length | Select-Object -First 1
+    Invoke-Live $php ($wp + @('config', 'set', 'table_prefix', $prefix, '--type=variable'))
+  }
+
+  Step "Changing $url to $($s.Url)"
+  $was = "$(Invoke-Sql $c $port "SELECT option_value FROM ``$db``.``${prefix}options`` WHERE option_name='home'")".TrimEnd('/')
+  # http and https, with and without www: old content usually has a mix
+  $alt = if ($rest -match '^www\.') { $rest.Substring(4) } else { "www.$rest" }
+  Update-WpUrls $php $wp @("https://$rest", "http://$rest", "https://$alt", "http://$alt") $s.Url
+  Clear-SiteCache $c $s.Name
+  $now = "$(Invoke-Sql $c $port "SELECT option_value FROM ``$db``.``${prefix}options`` WHERE option_name='home'")".TrimEnd('/')
+  if ($now -ne $s.Url) { Fail "The database was imported, but its address is $was, not $url. Run it again with: --url=$was --force" }
+  Ok $s.Url
+  Say '  Log in with an account of the old site. Forgot the password? In the site folder: wp user update <login> --user_pass=<new>'
+  Say '  This command moves the database only. Copy wp-content from the old site yourself.'
+}
+function Set-WpPassword([string]$file) {
+  $t = [IO.File]::ReadAllText($file, $Latin1)
+  $n = [regex]::Replace($t, "(?m)^(\s*define\(\s*['`"]DB_PASSWORD['`"]\s*,\s*)(?:'(?:[^'\\]|\\.)*'|`"(?:[^`"\\]|\\.)*`")", "`$1''")
+  [IO.File]::WriteAllText($file, $n, $Latin1)
+}
+
+# ---------------------------------------------------------------- commands: remove, clean
+
+function Test-Link([string]$path) { [bool]([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) }
+
+function Remove-Site([string]$name, $o) {
+  if (-not $name) { Fail 'Usage: dev remove <name> [--db] [--yes]' }
+  $c = Read-Config
+  $name = $name -replace '\.test$', ''
+  $s = Get-Sites $c | Where-Object { $_.Name -eq $name }
+  $d = if ($s) { Get-SiteDb $c $s } else { @{ Name = $name; Local = $true } }
+  $dbs = @(Use-Db $c { param($port) Get-UserDbs $c $port })
+  $db = if ($d -and $d.Local -and $dbs -contains $d.Name) { $d.Name }
+  # The folder may be gone already, with its database or settings left behind
+  if (-not $s -and -not $db -and -not $c.sites[$name]) { Fail "No site named '$name'. See the list: dev list" }
+  if ($s) { $name = $s.Name }
+
+  $folder = if ($s -and (Split-Path $s.Dir) -eq (P 'www')) { $s.Dir }
+  $link = $folder -and (Test-Link $folder)
+  if ($folder -and -not $link -and "$(Fwd (Get-Location).ProviderPath)/".StartsWith("$(Fwd $folder)/", [StringComparison]::OrdinalIgnoreCase)) { Fail "This window is inside www\$name. Go to another folder first, for example: cd $Root" }
+  if ($o.db -and $db -and $s) {
+    foreach ($x in (Get-Sites $c | Where-Object { $_.Name -ne $name -and $_.Type -in 'wordpress', 'laravel' })) {
+      $e = Get-SiteDb $c $x
+      if ($e -and $e.Local -and $e.Name -eq $db) { Fail "The site $($x.Name) also uses the database $db. Remove $name without --db." }
+    }
+  }
+  $keep = P ('backup/removed-{0}-{1:yyyyMMdd-HHmmss}' -f $name, (Get-Date))
+
+  Say "Remove $name.test:"
+  if ($link) { Say "  folder    the link www\$(Split-Path $folder -Leaf) is deleted, the folder it points to is not touched" }
+  elseif ($folder) { Say "  folder    www\$(Split-Path $folder -Leaf) moves to backup" }
+  elseif ($s) { Say "  folder    $($s.Dir) is not touched, only the link to it is removed" }
+  if ($db -and $o.db) { Say "  database  $db is exported to backup, then deleted" }
+  elseif ($db) { Say "  database  $db is kept. To delete it too, add --db" }
+  elseif ($o.db) { Say '  database  none found' }
+  if (-not $o.yes -and -not (Ask-Yes 'Continue?' $false)) { return }
+
+  Ensure-Dir $keep
+  if ($db -and $o.db) { Use-Db $c { param($port) Export-Db $c $port $db (Join-Path $keep "$db.sql") } }
+  $opts = $c.sites[$name]
+  if ($opts) { $c.sites.Remove($name); Save-Config $c }
+  if ($s -and $s.Auto) { Request-Reload }   # stops the app, which would keep its folder busy
+  if ($link) { [IO.Directory]::Delete($folder) }
+  elseif ($folder) {
+    $script:MoveError = ''
+    if (-not (Wait-Until { try { [IO.Directory]::Move($folder, (Join-Path $keep (Split-Path $folder -Leaf))); $true } catch { $script:MoveError = $_.Exception.GetBaseException().Message; $false } } 4)) {
+      if ($opts) { $c.sites[$name] = $opts; Save-Config $c; Request-Reload }
+      if (-not (Get-ChildItem $keep)) { Remove-Item $keep }
+      Fail "Nothing was removed: the folder www\$name could not be moved. Close the editor, terminal or app that uses it and try again.`n$($script:MoveError)"
+    }
+  }
+  if ($db -and $o.db) { Use-Db $c { param($port) Remove-Db $c $port $db } }
+  $conf = P "config/nginx/custom/$name.conf"
+  if (Test-Path $conf) { Move-Item -LiteralPath $conf (Join-Path $keep "nginx-$name.conf") }
+  Remove-Item (P "logs/app-$name.log"), (P "run/app-$name.json") -Force -ErrorAction SilentlyContinue
+  Clear-SiteCache $c $name
+  Sync-All $c -Hosts
+  if (Get-ChildItem $keep -Force) {
+    Ok "$name was removed. Everything is still in $keep"
+    Say '  To free the space, delete that folder or run: dev clean'
+  } else { Remove-Item $keep; Ok "$name was removed" }
+}
+
+# Keeps the end of logs that became too large. Safe while a service writes to them.
+function Limit-Logs([int64]$max, [int]$tail) {
+  foreach ($f in (Get-ChildItem (P 'logs') -Filter *.log -File)) {
+    # An app holds its log open at a fixed position, so its log can only be cut while it is off
+    if ($f.Length -le $max -or ($f.Name -like 'app-*' -and -not $script:IsSupervisor)) { continue }
+    try {
+      $fs = New-Object IO.FileStream $f.FullName, 'Open', 'ReadWrite', 'ReadWrite, Delete'
+      try {
+        $buf = New-Object byte[] $tail
+        [void]$fs.Seek(-$tail, 'End')
+        $n = $fs.Read($buf, 0, $tail)
+        $at = [Array]::IndexOf($buf, [byte]10) + 1   # start on a whole line
+        $fs.SetLength(0)
+        $fs.Write($buf, $at, $n - $at)
+      } finally { $fs.Close() }
+    } catch { Write-Log "Could not shorten $($f.Name): $($_.Exception.Message)" }
+  }
+}
+
+function Get-Size($items) {
+  $sum = [int64]0
+  foreach ($i in $items) { foreach ($f in (Get-ChildItem -LiteralPath $i.FullName -Recurse -Force -File -ErrorAction SilentlyContinue)) { $sum += $f.Length } }
+  $sum
+}
+function Invoke-Clean {
+  $c = Read-Config
+  $dirs = { param($rel, $filter = '*') if (Test-Path (P $rel)) { Get-ChildItem (P $rel) -Directory -Filter $filter } }
+  $used = @((Get-PhpMap $c).Values | ForEach-Object Dir)
+  # The newest copy of InitDev itself stays, for dev update self --rollback
+  $selves = @(& $dirs 'backup' 'initdev-*' | Where-Object { Get-SelfVersion $_.FullName } | Sort-Object LastWriteTime)
+  $groups = @(
+    @{ Title = 'Old PHP and Nginx versions, old InitDev copies, unfinished downloads, large logs'; Default = $true; Logs = $true
+      Items = @(Get-PhpAll | Where-Object { $_.Dir -notin $used } | ForEach-Object { Get-Item -LiteralPath $_.Dir }) +
+        @(& $dirs 'bin/nginx' | Where-Object { $_.Name -ne $c.nginx }) + @($selves | Select-Object -SkipLast 1) +
+        @(if (Test-Path (P 'tmp')) { Get-ChildItem (P 'tmp') | Where-Object { $_.Name -match '^(unzip-|initdev-)|\.(zip|part|exe)$|^import-' -and $_.LastWriteTime -lt (Get-Date).AddHours(-1) } }) }
+    @{ Title = 'Old MariaDB versions AND the databases kept with them. After this, dev use mariadb cannot return to them'; Default = $false
+      Items = @(& $dirs 'bin/mariadb' | Where-Object { $_.Name -ne $c.mariadb }) + @(& $dirs 'data' 'mariadb-*' | Where-Object { $_.Name -ne $c.mariadb }) }
+    @{ Title = 'Sites removed with dev remove, including their code and database exports'; Default = $false
+      Items = @(& $dirs 'backup' 'removed-*') }
+  )
+  $any = $false; $freed = [int64]0
+  foreach ($g in $groups) {
+    $logs = if ($g.Logs) { @(Get-ChildItem (P 'logs') -Filter *.log -File | Where-Object { $_.Length -gt 1MB -and $_.Name -notlike 'app-*' }) }
+    if (-not $g.Items.Count -and -not $logs) { continue }
+    $any = $true
+    Step $g.Title
+    $total = [int64]0
+    foreach ($i in @($g.Items) + @($logs)) {
+      if (-not $i) { continue }
+      $n = Get-Size @($i); $total += $n
+      Say ('  {0,10}  {1}' -f (Format-Size $n), $i.FullName.Substring($Root.Length + 1))
+    }
+    if (-not (Ask-Yes "Delete these ($(Format-Size $total))?" $g.Default)) { continue }
+    foreach ($i in $g.Items) {
+      $n = Get-Size @($i)
+      $gone = if ($i.PSIsContainer) { Remove-Tree $i.FullName } else { Remove-Item -LiteralPath $i.FullName -Force -ErrorAction SilentlyContinue; -not (Test-Path -LiteralPath $i.FullName) }
+      if ($gone) { $freed += $n } else { Warn "Some files of $($i.Name) are in use and were kept" }
+    }
+    if ($logs) { $n = Get-Size $logs; Limit-Logs 1MB 200KB; $freed += $n - (Get-Size $logs) }
+  }
+  if (-not $any) { Say 'Nothing to clean.'; return }
+  Ok "$(Format-Size $freed) freed. Database backups in backup\ are never deleted here."
 }
 
 # ---------------------------------------------------------------- commands: update, switch versions
@@ -1257,6 +1643,12 @@ function New-SiteDir([string]$name) {
   Test-SiteName $name
   $d = P "www/$name"
   if ((Test-Path $d) -and (Get-ChildItem $d -Force | Select-Object -First 1)) { Fail "The folder www\$name is not empty." }
+  $c = Read-Config
+  if ($c.sites[$name]) {
+    if ($c.sites[$name].folder) { Fail "$name.test already points to $($c.sites[$name].folder). Remove it first: dev remove $name" }
+    # Settings of an earlier site with this name
+    $c.sites.Remove($name); Save-Config $c
+  }
   $d
 }
 function New-PhpSite([string]$name, $o) {
@@ -1276,7 +1668,7 @@ function New-WpSite([string]$name, $o) {
   $c = Read-Config
   $dbPort = [int]$c.ports.db
   New-Db $c $dbPort $name
-  if (Get-TableCount $c $dbPort $name) { Fail "Database '$name' already has tables. Pick another name or drop it first." }
+  if (Get-TableCount $c $dbPort $name) { Fail "Database '$name' already has tables. Pick another name, or delete the old database: dev remove $name --db" }
   if ($o.php) { Set-SiteOption $c $name @{ php = $o.php }; Save-Config $c }
   $php = Get-PhpExe $c $o.php
   $wp = @((P 'bin/tools/wp-cli.phar'), "--path=$d", '--allow-root')
@@ -1321,6 +1713,8 @@ function New-LaravelSite([string]$name, $o) {
   $t = [IO.File]::ReadAllText($f, $Utf8).Replace("`r`n", "`n")
   $set = [ordered]@{ APP_NAME = $name; APP_URL = "http://$name.test"; DB_CONNECTION = 'mysql'; DB_HOST = '127.0.0.1'; DB_PORT = $c.ports.db; DB_DATABASE = $name; DB_USERNAME = 'root'; DB_PASSWORD = ''; REDIS_CLIENT = 'predis' }
   if ($o.redis) { $set.CACHE_STORE = 'redis' }
+  $set.MAIL_MAILER = 'sendmail'
+  $set.MAIL_SENDMAIL_PATH = "'$(Get-SendmailCommand (P 'bin/php-current/php.exe'))'"
   foreach ($k in $set.Keys) { $t = Set-EnvLine $t $k "$($set[$k])" }
   Save-Text $f $t
   Invoke-Live $php @((Join-Path $d 'artisan'), 'migrate', '--force')
@@ -1390,11 +1784,21 @@ function Enter-Shell([string]$name) {
   Say "PHP $($s.Php) | $($s.Dir) | type exit to leave"
   & powershell.exe -NoLogo -ExecutionPolicy Bypass
 }
-function Show-Logs([string]$name) {
+function Show-Logs([string]$name, [bool]$follow) {
   if (-not $name) { $name = 'initdev' }
-  $f = @((P "logs/$name.log"), (P "logs/app-$name.log")) | Where-Object { Test-Path $_ } | Select-Object -First 1
+  $name = $name -replace '\.test$', ''
+  $try = @((P "logs/$name.log"), (P "logs/app-$name.log"))
+  $s = Get-Sites (Read-Config) | Where-Object { $_.Name -eq $name }
+  if ($s) {
+    # WordPress and Laravel write their own log
+    $try += Join-Path $s.Dir 'wp-content/debug.log'
+    $try += @(Get-ChildItem (Join-Path $s.Dir 'storage/logs') -Filter 'laravel*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | ForEach-Object FullName)
+  }
+  $f = $try | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if (-not $f -and $s) { Say "$name has not logged anything yet.$(if ($s.Type -notin 'node', 'app', 'static') { " PHP errors are in: dev logs php-$($s.Php)" })"; return }
   if (-not $f) { Fail "No log named '$name'. Available: $((Get-ChildItem (P 'logs') -Filter *.log | ForEach-Object BaseName) -join ', ')" }
-  Get-Content $f -Tail 40 -Encoding UTF8
+  if ($follow) { Write-Host "$f   (Ctrl+C to stop)" -ForegroundColor Cyan; Get-Content -LiteralPath $f -Tail 40 -Encoding UTF8 -Wait }
+  else { Get-Content -LiteralPath $f -Tail 40 -Encoding UTF8 }
 }
 
 # ---------------------------------------------------------------- updating InitDev itself
@@ -1618,6 +2022,12 @@ InitDev - https://inithtml.com
   dev sync                         pick up folders added to or removed from www
   dev open <name>                  open the site in your browser
   dev shell [name]                 PowerShell in the site folder with its PHP version
+  dev remove <name> [--db]         remove a site; its files go to backup
+  dev mail                         see the email your sites sent (http://mail.test)
+
+  dev php                          show the PHP settings
+  dev php set upload 1G            also: time 600, memory 1G, vars 10000, timezone Asia/Ho_Chi_Minh
+  dev php reset [name]             back to the default
 
   dev use php 8.4 [site]           switch PHP for everything or for one site
   dev use mariadb 11.8.5           return to a MariaDB version you used before
@@ -1630,11 +2040,14 @@ InitDev - https://inithtml.com
   dev https on | off <site>        make https:// (or http://) the main address
 
   dev db                           MariaDB command line
-  dev backup [folder]              export all databases
-  dev restore <file.sql> [database] [--force]
+  dev backup [folder] [--db=name]  export all databases, or one
+  dev restore <file.sql|.sql.gz> [database] [--force]
+  dev restore <file> <site> --url=https://shop.com [--force]
+                                   import a live WordPress database and change its address
   dev redis flush                  empty the Redis cache
   dev autostart on | off | status [app]
-  dev logs [initdev|nginx|mariadb|redis|php-8.4|app]
+  dev logs [initdev|nginx|mariadb|redis|php-8.4|site] [-f]     -f keeps following
+  dev clean                        delete old versions and large logs, asks first
 
   dev setup [--dir=D:\InitDev] [--php=8.4]
                                    install, or repair after reinstalling Windows
@@ -1645,14 +2058,15 @@ InitDev - https://inithtml.com
 function Invoke-Main([string[]]$argv) {
   $pos = New-Object Collections.Generic.List[string]
   $o = @{}
-  $withValue = 'port', 'cmd', 'path', 'php', 'locale', 'dir'
+  $withValue = 'port', 'cmd', 'path', 'php', 'locale', 'dir', 'url'
   for ($i = 0; $i -lt $argv.Count; $i++) {
     if ($argv[$i] -match '^--([a-z-]+)(?:=(.*))?$') {
       $k = $Matches[1]
       if ($argv[$i].Contains('=')) { $o[$k] = $Matches[2] }
       elseif ($k -in $withValue) { $i++; if ($i -ge $argv.Count) { Fail "--$k needs a value" }; $o[$k] = $argv[$i] }
       else { $o[$k] = $true }
-    } else { $pos.Add($argv[$i]) }
+    } elseif ($argv[$i] -ceq '-f') { $o.follow = $true }
+    else { $pos.Add($argv[$i]) }
   }
   $script:AssumeYes = [bool]$o.yes
   if ($o.php -and $o.php -notmatch '^\d+\.\d+$') { Fail '--php must look like 8.4' }
@@ -1674,11 +2088,15 @@ function Invoke-Main([string[]]$argv) {
     'sync' { Sync-All (Read-Config) -Hosts; Show-List }
     'open' { Start-Process (Find-Site (Read-Config) $a1).Url }
     'shell' { Enter-Shell $a1 }
+    'remove' { Remove-Site $a1 $o }
+    'mail' { Open-Mail }
+    'php' { Invoke-PhpSettings $a1 $a2 $a3 }
+    'clean' { Invoke-Clean }
     'use' { Invoke-Use $a1 $a2 $a3 }
     'update' { Invoke-Update $a1 $a2 ([bool]$o.rc) $o }
     'db' { Assert-Running; $c = Read-Config; & (Get-DbTool $c 'mariadb', 'mysql') (Get-DbArgs $c.ports.db) }
-    'backup' { Invoke-Backup $a1 }
-    'restore' { Invoke-Restore $a1 $a2 ([bool]$o.force) }
+    'backup' { Invoke-Backup $a1 $o.db }
+    'restore' { Invoke-Restore $a1 $a2 $o }
     'redis' {
       if ($a1 -ne 'flush') { Fail 'Usage: dev redis flush' }
       Assert-Running; $c = Read-Config
@@ -1686,7 +2104,7 @@ function Invoke-Main([string[]]$argv) {
     }
     'https' { Invoke-Https $a1 $a2 }
     'autostart' { Invoke-Autostart $a1 $a2 }
-    'logs' { Show-Logs $a1 }
+    'logs' { Show-Logs $a1 ([bool]$o.follow) }
     'setup' { Invoke-Setup $o }
     'version' { Say "InitDev $Version" }
     '__check' { $c = Read-Config; Write-AllConfig $c; Test-NginxConfig $c }
@@ -1696,8 +2114,20 @@ function Invoke-Main([string[]]$argv) {
   }
 }
 
+# "powershell -File" splits --cmd="npm run dev:web" at the colon, so read the arguments from the command line itself
+function Get-RealArgs($given) {
+  $all = @([Environment]::GetCommandLineArgs())
+  for ($i = 0; $i -lt $all.Count - 1; $i++) {
+    if ($all[$i] -eq '-File') {
+      if ((Split-Path $all[$i + 1] -Leaf) -eq (Split-Path $Self -Leaf)) { return @($all | Select-Object -Skip ($i + 2)) }
+      break
+    }
+  }
+  @($given | ForEach-Object { [string]$_ })
+}
+
 if ($env:INITDEV_TEST) { return }
-try { Invoke-Main @($args | ForEach-Object { [string]$_ }) }
+try { Invoke-Main @(Get-RealArgs $args) }
 catch {
   Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red
   if ($env:INITDEV_DEBUG) { Write-Host $_.ScriptStackTrace }

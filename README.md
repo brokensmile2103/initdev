@@ -19,6 +19,9 @@ dev node api              # http://api.test -> your Node.js app
 - **Node.js, Python and anything else that opens a port**, behind a clean domain with WebSocket support.
 - **Several PHP versions at once.** Pick one per site and switch at any time.
 - **Safer MariaDB upgrades.** InitDev exports your databases, upgrades a copy of the data, and rolls back if anything fails.
+- **A mail page.** Email sent by PHP and WordPress is caught and shown at `http://mail.test`, in English or Vietnamese. Nothing is delivered.
+- **Live WordPress database to local in one command**, including the change of address.
+- **PHP limits in one command**: upload size, run time, memory. Nginx follows by itself.
 - **Silent start with Windows**, with no window and no tray icon.
 - **Optional HTTPS**, with a certificate that is created on your computer and only valid for `.test`.
 - **Updates that can be undone.** `dev update self` verifies the download and returns to the old version if the services do not come back.
@@ -77,7 +80,9 @@ To return to the previous version later, run `dev update self --rollback`.
 | `dev sync` | Pick up folders you added to or removed from `www` |
 | `dev open <name>` | Open a site in your browser |
 | `dev shell [name]` | PowerShell in the site folder, with that site's PHP version |
-| `dev logs [name]` | Show a log: `initdev`, `nginx`, `mariadb`, `redis`, `php-8.4` or an app name |
+| `dev logs [name] [-f]` | Show a log: `initdev`, `nginx`, `mariadb`, `redis`, `php-8.4` or a site name. `-f` keeps following it. |
+| `dev mail` | See the email your sites sent |
+| `dev clean` | Delete old versions and shorten large logs. Shows the sizes and asks first. |
 
 `php`, `composer`, `wp`, `mysql`, `mysqldump` and `redis-cli` also work in any PowerShell window. They use the default PHP version.
 
@@ -94,7 +99,38 @@ To return to the previous version later, run `dev update self --rollback`.
 
 Add `--php=8.4` to `new`, `wp` or `laravel` to use a specific PHP version.
 
+### Removing sites
+
+| Command | What it does |
+|---|---|
+| `dev remove <name>` | Remove a site and keep its database |
+| `dev remove <name> --db` | Remove a site and its database |
+
+InitDev shows what will happen and asks first. Nothing is lost: the site folder and an export of the database go to `backup\removed-<name>-<date>`. A project outside `www` is only unlinked.
+
+To bring a site back, move its folder to `www`, run `dev sync`, then `dev restore` with the exported `.sql` file. To free the space, run `dev clean`.
+
+### Existing projects
+
 Already have a project? Copy it into `www` and run `dev sync`. InitDev recognizes WordPress, Laravel, Node.js, plain PHP and static sites, including projects served from `public` or `public_html`.
+
+### PHP settings
+
+```powershell
+dev php                               # show the current values
+dev php set upload 1G
+dev php reset                         # back to the defaults
+```
+
+| Name | Default | PHP setting |
+|---|---|---|
+| `upload` | `512M` | `upload_max_filesize`, with `post_max_size` and the Nginx limit to match |
+| `time` | `300` | `max_execution_time` in seconds, `0` for no limit |
+| `memory` | `512M` | `memory_limit`, `-1` for no limit |
+| `vars` | `5000` | `max_input_vars` |
+| `timezone` | `UTC` | `date.timezone`, for example `Asia/Ho_Chi_Minh` |
+
+These apply to every PHP version. Only PHP restarts, the database keeps running. For any other setting, see [Customization](#customization).
 
 ### Versions
 
@@ -118,12 +154,28 @@ Each MariaDB version keeps its own data. If you return to an older version, you 
 |---|---|
 | `dev db` | MariaDB command line |
 | `dev backup [folder]` | Export all databases as `.sql` files |
-| `dev restore <file.sql> [database] [--force]` | Import a dump. MySQL 8 dumps are converted automatically. |
+| `dev backup --db=shop` | Export one database |
+| `dev restore <file> [database] [--force]` | Import a `.sql` or `.sql.gz` dump. MySQL 8 dumps are converted automatically. |
+| `dev restore <file> <site> --url=https://shop.com [--force]` | Import the database of a live WordPress site and change its address |
 | `dev redis flush` | Empty the Redis cache |
 
 To connect with a database client, use host `127.0.0.1`, port `3306`, user `root` and no password.
 
 `dev backup` covers databases only. Keep your code in Git.
+
+### Working on a copy of a live WordPress site
+
+1. Create a local site: `dev wp shop`
+2. Copy `wp-content` from the live site into `www\shop`
+3. Export the live database, then import it with the address it had:
+
+   ```powershell
+   dev restore shop.sql.gz shop --url=https://shop.com --force
+   ```
+
+`--force` replaces the current database of the site, after saving it in `backup`. The old address is replaced everywhere, with `http` or `https` and with or without `www`, also inside serialized data. A different table prefix is set in `wp-config.php` for you.
+
+You can also copy the complete live site into `www\shop` and run `dev sync` first. InitDev then offers to replace the live database login in `wp-config.php`.
 
 ### HTTPS
 
@@ -140,6 +192,22 @@ HTTPS is off by default. Turn it on when you need browser features that require 
 The first time, Windows asks whether to trust "InitDev Local CA". This certificate authority is created on your computer, its key stays in your Windows user profile, and it can only vouch for `.test` names, never for real websites. Restart the browser if it still shows a warning.
 
 For WordPress, `dev https on <site>` backs up the database and then replaces the old address in it. For Laravel, it updates `APP_URL` in `.env`.
+
+### Mail
+
+Open `http://mail.test` or run `dev mail`. Every message sent with PHP's `mail()`, including WordPress, is kept on your computer instead of being delivered. You can read it as HTML, text or source, check the HTML at phone width, follow its links and save its attachments.
+
+- **Folders:** all, unread, read, starred, with attachments, and one for each site that sent mail
+- **Search** in the recipient, subject and text. Accents do not matter: `don hang` finds `Đơn hàng`.
+- **Select several messages** to mark or delete them together
+- The newest 200 messages are kept, and every message you star. Press `/` to search and `Esc` to go back to the list.
+
+**Windows notifications.** Choose "Turn on notifications" at the top right of the page and allow them when the browser asks. You then see each message as it arrives, even while you work in another window. Keep the page open in a tab, it may be in the background. The same button turns them off, and then a page in the background does nothing at all. Browsers allow notifications only on secure addresses, so from `http://mail.test` the button takes you to `http://localhost/mail/`, which is the same page.
+
+- Sites made with `dev laravel` use it too. For an older Laravel project, copy the two `MAIL_` lines `MAIL_MAILER` and `MAIL_SENDMAIL_PATH` from a new one.
+- **Mail sent through an SMTP server is not caught and may really be delivered.** This includes SMTP plugins for WordPress and most Node.js apps. Turn off the SMTP plugin on a copy of a live site.
+- If you have a site of your own named `mail`, use `http://localhost/mail/`.
+- To use a mail server or program instead, set `SMTP` or `sendmail_path` in `config\php\custom.ini`.
 
 ### Start with Windows
 
@@ -166,7 +234,7 @@ Some frameworks reject unknown host names in development. Allow `.test` in the p
 
 ## Customization
 
-InitDev regenerates its own configuration files. Put your changes in these files, create them if needed, then run `dev restart`:
+InitDev regenerates its own configuration files. Put your changes in these files, create them if needed, then run `dev sync` (`dev restart` for MariaDB):
 
 | File | Purpose |
 |---|---|
@@ -177,7 +245,7 @@ InitDev regenerates its own configuration files. Put your changes in these files
 
 Nginx does not read `.htaccess`. InitDev already handles WordPress permalinks and Laravel routes. Rewrite any other rules as Nginx rules in the site's `.conf` file.
 
-The default PHP time zone is UTC. To change it, add a line such as `date.timezone = Asia/Ho_Chi_Minh` to `custom.ini`.
+The default PHP time zone is UTC. To change it, run `dev php set timezone Asia/Ho_Chi_Minh`. Values in `custom.ini` win over `dev php set`.
 
 ## Folder layout
 
@@ -186,13 +254,13 @@ InitDev
 |- core\       InitDev itself
 |- www\        your projects
 |- data\       MariaDB data, one folder per version
-|- backup\     database exports
+|- backup\     database exports, removed sites
 |- config\     settings and generated configuration
 |- bin\        downloaded programs
 |- logs\
 ```
 
-To move InitDev, run `dev stop`, move the folder, then run `dev.cmd setup` in the new location. Do the same after reinstalling Windows.
+To move InitDev, run `dev stop`, move the folder, then run `dev.cmd setup` in the new location. Do the same after reinstalling Windows. If you moved it, also correct `MAIL_SENDMAIL_PATH` in the `.env` of your Laravel sites.
 
 ## Troubleshooting
 
@@ -201,6 +269,8 @@ To move InitDev, run `dev stop`, move the folder, then run `dev.cmd setup` in th
 | Something is wrong and you don't know what | `dev status`, then `dev logs` |
 | "Another program is using a port" | The message names the program. Close it and run `dev start` again. |
 | A `.test` address is not found | Run `dev sync` and accept the administrator prompt |
+| `mail.test` is not found after an update | Run `dev sync` once, or use `http://localhost/mail/` |
+| "413 Request Entity Too Large" | `dev php set upload 2G` |
 | "This app is not running" page | `dev run <name>` |
 | The browser does not trust `https://` | `dev https on`, choose Yes, then restart the browser |
 | Blank page or error 500 | `dev logs php-8.4`, using the PHP version of that site |
@@ -241,7 +311,7 @@ The code must keep working in Windows PowerShell 5.1.
 Created and maintained by **[Init HTML](https://inithtml.com)** ([@brokensmile2103](https://github.com/brokensmile2103)).
 
 InitDev stands on these projects, which it downloads but does not include:
-[Nginx](https://nginx.org/), [PHP](https://www.php.net/), [MariaDB](https://mariadb.org/), [Redis for Windows by tporadowski](https://github.com/tporadowski/redis), [Composer](https://getcomposer.org/) and [WP-CLI](https://wp-cli.org/). Each one has its own license.
+[Nginx](https://nginx.org/), [PHP](https://www.php.net/), [MariaDB](https://mariadb.org/), [Redis for Windows by tporadowski](https://github.com/tporadowski/redis), [Composer](https://getcomposer.org/), [WP-CLI](https://wp-cli.org/), [WordPress](https://wordpress.org/) and the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). Each one has its own license.
 
 ## License
 

@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InitDev Mail</title>
+<link rel="icon" type="image/svg+xml" href="?icon=tab">
+<style nonce="{{nonce}}">
+:root{color-scheme:light dark;--bg:#fff;--side:#f2f6fd;--ink:#14213d;--dim:#56647f;--line:#dbe4f2;--hover:#f0f5fd;--pick:#d6e5fc;--read:#f7f9fd;--key:#0350bd;--on:#fff;--star:#d98a00}
+@media (prefers-color-scheme:dark){:root{--bg:#111827;--side:#0c1322;--ink:#e4eaf6;--dim:#9aa8c2;--line:#263149;--hover:#1a2438;--pick:#1d3963;--read:#0f1623;--key:#7db4ff;--on:#0b1220;--star:#f5b83d}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;height:100dvh;display:grid;grid-template:auto 1fr/15rem 1fr;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--side)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--key);outline-offset:-2px;border-radius:6px}
+svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+code{font-family:Consolas,monospace;background:var(--pick);padding:.1em .35em;border-radius:4px}
+
+#brand{display:flex;align-items:center;gap:.65rem;padding:.75rem 1rem;color:inherit;text-decoration:none;font-size:1.15rem;font-weight:600}
+#brand img{width:2.25rem;height:2.25rem}
+#top{display:flex;align-items:center;gap:1rem;padding:.75rem 1rem .75rem 0}
+#search{position:relative;flex:1;max-width:44rem}
+#search svg{position:absolute;left:.8rem;top:50%;translate:0 -50%;color:var(--dim);pointer-events:none}
+#find{width:100%;height:2.6rem;padding:0 .8rem 0 2.7rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#find::placeholder{color:var(--dim);opacity:1}
+#bell{display:flex;align-items:center;gap:.5rem;margin-left:auto;padding:.5rem .7rem;border-radius:8px;color:var(--dim);white-space:nowrap}
+#bell:hover{background:var(--pick);color:var(--ink)}
+#bell.on{color:var(--key)}
+#bell:disabled{cursor:help}
+
+nav{display:flex;flex-direction:column;min-height:0;padding:.25rem .75rem .75rem}
+#folders{overflow-y:auto;flex:1}
+#folders button{display:flex;align-items:center;gap:.75rem;width:100%;padding:.45rem .75rem;border-radius:8px;text-align:left}
+#folders button:hover{background:var(--line)}
+#folders [aria-current]{background:var(--pick);font-weight:600}
+#folders [aria-current] svg{color:var(--key)}
+#folders svg{color:var(--dim)}
+#folders .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#folders .num{color:var(--dim);font-size:.87rem;font-weight:400;font-variant-numeric:tabular-nums}
+#folders .num.hot{color:var(--key);font-weight:600}
+#folders h2{font-size:.87rem;font-weight:600;color:var(--dim);margin:1rem .75rem .3rem}
+#lang{display:flex;gap:1rem;padding:.6rem .75rem 0}
+#lang button{color:var(--dim);font-size:.87rem;padding:.15rem 0}
+#lang [aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:.3em}
+
+main{display:flex;flex-direction:column;min-width:0;min-height:0;margin:0 .75rem .75rem 0;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.bar{display:flex;align-items:center;gap:.25rem;min-height:3rem;padding:0 .75rem;border-bottom:1px solid var(--line);flex:none}
+.act{display:flex;align-items:center;gap:.45rem;padding:.4rem .55rem;border-radius:6px;color:var(--dim);white-space:nowrap}
+.act:hover:not(:disabled){background:var(--hover);color:var(--ink)}
+.act:disabled{opacity:.35;cursor:default}
+.gap{flex:1}
+#count{color:var(--dim);font-size:.9rem;padding-right:.35rem}
+input[type=checkbox]{width:1.05rem;height:1.05rem;margin:0;accent-color:var(--key);cursor:pointer;flex:none}
+#all{margin:0 .6rem 0 .25rem}
+
+#box,#mail{display:flex;flex-direction:column;flex:1;min-height:0}
+#list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1;container-type:inline-size}
+#list li{display:flex;align-items:center;gap:.6rem;padding-left:1rem;border-bottom:1px solid var(--line);background:var(--read)}
+#list li.new{background:var(--bg)}
+#list li:hover{background:var(--hover)}
+#list li.sel{background:var(--pick)}
+.star{padding:.35rem;border-radius:6px;color:var(--dim)}
+.star.on{color:var(--star)}
+.star.on svg{fill:currentColor}
+.row{flex:1;min-width:0;display:grid;grid-template-columns:12rem 1fr auto auto;align-items:center;gap:0 1rem;padding:.62rem 1rem .62rem .2rem;text-align:left}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.row .snip{color:var(--dim);font-weight:400}
+.new .to,.new .subj b{font-weight:600}
+.subj b{font-weight:400}
+.row .side{display:flex;align-items:center;gap:.5rem;color:var(--dim);font-size:.87rem}
+.side svg{width:1rem;height:1rem}
+.side .site{border:1px solid var(--line);border-radius:5px;padding:0 .4rem;max-width:9rem}
+.row time{color:var(--dim);font-size:.87rem;min-width:3.6rem;text-align:right;white-space:nowrap}
+.new time{color:var(--key);font-weight:600}
+@container (max-width:44rem){.row{grid-template-columns:1fr auto auto;gap:0 .6rem}.row .subj{grid-column:1/-1;grid-row:2}}
+
+#none{margin:auto;padding:2rem 1.5rem;max-width:33rem;text-align:center;color:var(--dim)}
+#none img{width:4.5rem;height:4.5rem;margin-bottom:.75rem}
+#none h2{font-size:1.2rem;margin:0 0 .4rem;color:var(--ink)}
+#none p{margin:0 0 .6rem;text-wrap:pretty}
+
+#mail header{padding:1rem 1.5rem 0;border-bottom:1px solid var(--line);flex:none}
+#subject{font-size:1.35rem;line-height:1.35;font-weight:600;margin:0 0 .6rem;overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.1rem 1rem;margin:0;font-size:.93rem;max-height:25vh;overflow-y:auto}
+dt{color:var(--dim)}
+dd{margin:0;overflow-wrap:anywhere}
+#files{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+#files a{display:flex;align-items:center;gap:.4rem;color:var(--key);border:1px solid var(--line);border-radius:6px;padding:.3rem .65rem;text-decoration:none;font-size:.9rem;overflow-wrap:anywhere}
+#files a:hover{background:var(--hover)}
+#files svg{width:1rem;height:1rem}
+#tabs{display:flex;gap:1.35rem;margin-top:.6rem}
+#tabs button{padding:.45rem 0;color:var(--dim);border-bottom:2px solid transparent}
+#tabs [data-tab][aria-pressed=true]{color:var(--ink);border-color:var(--key);font-weight:600}
+#phone{display:flex;align-items:center;gap:.4rem;margin-left:auto}
+#phone[aria-pressed=true]{color:var(--key)}
+#paper{flex:1;min-height:0;display:flex;justify-content:center;background:#fff}
+#paper.phone{background:var(--side);padding-top:1rem}
+#paper.phone iframe{max-width:390px;border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0}
+iframe{border:0;width:100%;height:100%;background:#fff;color-scheme:light}
+pre{flex:1;margin:0;padding:1.2rem 1.5rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 Consolas,monospace}
+#text{font-family:inherit;font-size:15px}
+#text a{color:var(--key)}
+
+@media (max-width:56rem){
+  body{grid-template:auto auto 1fr/1fr}
+  #brand{padding:.6rem .75rem}
+  #top{grid-row:1;padding:.6rem .75rem .6rem 4rem;gap:.5rem}
+  #brand{grid-row:1;grid-column:1;width:max-content;z-index:1}#top{grid-column:1}#brand span{display:none}
+  #bell span,.act span{display:none}
+  nav{flex-direction:row;align-items:center;padding:0 .75rem .6rem;min-width:0;gap:1rem}
+  #folders{display:flex;gap:.25rem;overflow-x:auto;overflow-y:hidden}
+  #folders button{width:auto;padding:.35rem .6rem;gap:.4rem}#folders h2{display:none}
+  #folders .name{overflow:visible}
+  #lang{padding:0;gap:.6rem;white-space:nowrap}
+  main{margin:0;border-width:1px 0 0;border-radius:0}
+  #mail header{padding:.9rem 1rem 0}pre{padding:1rem}
+  #list li{padding-left:.75rem;gap:.35rem}
+}
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-all" viewBox="0 0 24 24"><path d="M3 13.5 6 5h12l3 8.5V19H3zM3 13.5h5.5a3.5 3.5 0 0 0 7 0H21"/></symbol>
+  <symbol id="i-unread" viewBox="0 0 24 24"><path d="M3 6h18v12.5H3zM3 7l9 6.5L21 7"/></symbol>
+  <symbol id="i-read" viewBox="0 0 24 24"><path d="M3 10v9.5h18V10l-9-6zM3 10.5l9 5.5 9-5.5"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path d="m20 11-8.300 8.200a5 5 0 0 1-7.100-7.100l8.400-8.300a3.400 3.400 0 0 1 4.800 4.800l-8.400 8.300a1.700 1.700 0 0 1-2.400-2.400L14.700 7"/></symbol>
+  <symbol id="i-site" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17-5-5-5-12 0-17"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M5 17h14c-1.500-1.500-2-3-2-7a5 5 0 0 0-10 0c0 4-.5 5.500-2 7zM10 20h4"/></symbol>
+  <symbol id="i-del" viewBox="0 0 24 24"><path d="M4 6.500h16M9 6V4h6v2M6 6.500l1 13h10l1-13M10 10.500v5M14 10.500v5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-newer" viewBox="0 0 24 24"><path d="m14.500 6-6 6 6 6"/></symbol>
+  <symbol id="i-older" viewBox="0 0 24 24"><path d="m9.500 6 6 6-6 6"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7 3h10v18H7zM11 18h2"/></symbol>
+</svg>
+<a id="brand" href="#/all"><img src="?icon=logo" alt=""><span>InitDev Mail</span></a>
+<div id="top">
+  <div id="search"><svg><use href="#i-find"/></svg><input id="find" type="search" data-t="find"></div>
+  <button id="bell"><svg><use href="#i-bell"/></svg><span></span></button>
+</div>
+<nav>
+  <div id="folders"></div>
+  <div id="lang"><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
+</nav>
+<main>
+  <div id="box">
+    <div class="bar" id="tools">
+      <input id="all" type="checkbox" data-t="selectAll">
+      <button class="act" data-do="read"><svg><use href="#i-read"/></svg><span data-t="markRead"></span></button>
+      <button class="act" data-do="unread"><svg><use href="#i-unread"/></svg><span data-t="markUnread"></span></button>
+      <button class="act" data-do="delete"><svg><use href="#i-del"/></svg><span data-t="del"></span></button>
+      <span class="gap"></span><span id="count" role="status"></span>
+    </div>
+    <ul id="list"></ul>
+    <div id="none"><img src="?icon=logo" alt=""><h2></h2><div></div></div>
+  </div>
+  <div id="mail" hidden>
+    <div class="bar">
+      <button class="act" id="back"><svg><use href="#i-back"/></svg><span data-t="back"></span></button>
+      <button class="act" id="mStar"><svg><use href="#i-star"/></svg><span></span></button>
+      <button class="act" id="mUnread"><svg><use href="#i-unread"/></svg><span data-t="markUnread"></span></button>
+      <button class="act" id="mDel"><svg><use href="#i-del"/></svg><span data-t="del"></span></button>
+      <span class="gap"></span>
+      <button class="act" id="newer" data-t="newer"><svg><use href="#i-newer"/></svg></button>
+      <button class="act" id="older" data-t="older"><svg><use href="#i-older"/></svg></button>
+    </div>
+    <header>
+      <h1 id="subject" tabindex="-1"></h1>
+      <dl id="heads"></dl>
+      <div id="files"></div>
+      <div id="tabs">
+        <button data-tab="html">HTML</button><button data-tab="text" data-t="text"></button><button data-tab="raw" data-t="raw"></button>
+        <button id="phone" aria-pressed="false"><svg><use href="#i-phone"/></svg><span data-t="phone"></span></button>
+      </div>
+    </header>
+    <div id="paper"><iframe id="html" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe></div>
+    <pre id="text" tabindex="0" hidden></pre>
+    <pre id="raw" tabindex="0" hidden></pre>
+  </div>
+</main>
+<script nonce="{{nonce}}">
+const $ = id => document.getElementById(id)
+const all = q => [...document.querySelectorAll(q)]
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e }
+const icon = name => {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), u = document.createElementNS(ns, 'use')
+  u.setAttribute('href', '#i-' + name); s.append(u); return s
+}
+
+// ---------------------------------------------------------------- languages
+
+const words = {
+  en: {
+    all: 'All mail', unread: 'Unread', read: 'Read', star: 'Starred', files: 'With attachments', sites: 'Sites',
+    find: 'Search recipient, subject or text', selectAll: 'Select all', markRead: 'Mark as read', markUnread: 'Mark as unread', del: 'Delete',
+    back: 'Back', addStar: 'Star', noStar: 'Remove star', newer: 'Newer', older: 'Older', text: 'Text', raw: 'Source', phone: 'Phone width', select: 'Select',
+    count: n => n === 1 ? '1 message' : n + ' messages', picked: n => n + ' selected', sure: n => n === 1 ? 'Delete this message?' : 'Delete ' + n + ' messages?',
+    firstTitle: 'Email your sites send ends up here',
+    first: ["Messages sent with PHP's mail(), including WordPress, are kept on this computer and are not delivered to anyone.",
+      'InitDev keeps the newest 200, and every message you star.',
+      'Mail sent through an SMTP server, for example by an SMTP plugin, does not pass through here and may really be sent.'],
+    noMatch: 'No message matches this search', emptyUnread: 'Everything has been read', empty: 'Nothing here yet', loading: 'Loading...', off: 'InitDev does not answer', offHow: 'Start it with dev start.',
+    noSubject: '(no subject)', noTo: '(no recipient)', message: 'Message', yesterday: 'Yesterday',
+    bellOn: 'Turn on notifications', bellOff: 'Turn off notifications', blocked: 'Notifications blocked', blockedHow: 'Allow notifications for this address in the browser settings, then reload the page.', many: n => n + ' new messages',
+    From: 'From', To: 'To', Cc: 'Cc', Bcc: 'Bcc', 'Reply-To': 'Reply to', Received: 'Received'
+  },
+  vi: {
+    all: 'Tất cả', unread: 'Chưa đọc', read: 'Đã đọc', star: 'Gắn sao', files: 'Có tệp đính kèm', sites: 'Site',
+    find: 'Tìm theo người nhận, tiêu đề hoặc nội dung', selectAll: 'Chọn tất cả', markRead: 'Đánh dấu đã đọc', markUnread: 'Đánh dấu chưa đọc', del: 'Xóa',
+    back: 'Quay lại', addStar: 'Gắn sao', noStar: 'Bỏ sao', newer: 'Thư mới hơn', older: 'Thư cũ hơn', text: 'Văn bản', raw: 'Mã nguồn', phone: 'Khổ điện thoại', select: 'Chọn',
+    count: n => n + ' thư', picked: n => 'Đã chọn ' + n, sure: n => n === 1 ? 'Xóa thư này?' : 'Xóa ' + n + ' thư?',
+    firstTitle: 'Email từ các site của bạn sẽ hiện ở đây',
+    first: ['Thư gửi bằng hàm mail() của PHP, kể cả từ WordPress, được giữ lại trên máy này và không gửi đến ai.',
+      'InitDev giữ 200 thư mới nhất và mọi thư bạn gắn sao.',
+      'Thư gửi qua máy chủ SMTP, chẳng hạn từ plugin SMTP, không đi qua đây và có thể được gửi đi thật.'],
+    noMatch: 'Không có thư nào khớp', emptyUnread: 'Bạn đã đọc hết thư', empty: 'Chưa có thư nào ở đây', loading: 'Đang tải...', off: 'InitDev không phản hồi', offHow: 'Khởi động bằng lệnh dev start.',
+    noSubject: '(không có tiêu đề)', noTo: '(không có người nhận)', message: 'Nội dung thư', yesterday: 'Hôm qua',
+    bellOn: 'Bật thông báo', bellOff: 'Tắt thông báo', blocked: 'Thông báo bị chặn', blockedHow: 'Cho phép thông báo với địa chỉ này trong cài đặt trình duyệt, rồi tải lại trang.', many: n => n + ' thư mới',
+    From: 'Từ', To: 'Đến', Cc: 'Cc', Bcc: 'Bcc', 'Reply-To': 'Trả lời về', Received: 'Nhận lúc'
+  }
+}
+// The language chosen here, otherwise the first one of the browser that this page knows
+let lang = (navigator.languages || [navigator.language]).map(l => l.slice(0, 2).toLowerCase()).find(l => words[l]) || 'en'
+try { const l = localStorage.getItem('lang'); if (words[l]) lang = l } catch (e) {}
+const t = k => words[lang][k]
+// Dates follow the browser when it uses the same language (en-GB, en-US...)
+const locale = () => (navigator.languages || []).find(l => l.toLowerCase().startsWith(lang)) || lang
+// Commands and function names inside a sentence are shown as code
+const sentence = s => s.split(/(mail\(\)|dev start)/).map((x, i) => i % 2 ? el('code', '', x) : x)
+function translate() {
+  document.documentElement.lang = lang
+  all('[data-t]').forEach(e => {
+    const s = t(e.dataset.t)
+    if (e.tagName === 'INPUT' || e.firstElementChild) { e.setAttribute('aria-label', s); if (e.id === 'find') e.placeholder = s; else e.title = s }
+    else { e.textContent = s; if (e.parentElement.classList.contains('act')) { e.parentElement.setAttribute('aria-label', s); e.parentElement.title = s } }
+  })
+  $('html').title = t('message')
+  all('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
+  bell()
+}
+const days = d => Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000)
+function when(sec) {
+  const d = new Date(sec * 1000), n = days(d)
+  if (n <= 0) return d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  return n === 1 ? t('yesterday') : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
+}
+const size = n => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toLocaleString(locale(), { maximumFractionDigits: 1 }) + ' MB'
+
+// ---------------------------------------------------------------- Windows notifications
+
+// Browsers allow them on https:// and on localhost only, so from http://mail.test
+// the button leads to the same page at http://localhost/mail/
+let wanted = false, known = null
+try { wanted = localStorage.getItem('notify') === '1' } catch (e) {}
+const notifying = () => wanted && isSecureContext && 'Notification' in window && Notification.permission === 'granted'
+function bell() {
+  const b = $('bell'), blocked = isSecureContext && 'Notification' in window && Notification.permission === 'denied'
+  const s = t(blocked ? 'blocked' : notifying() ? 'bellOff' : 'bellOn')
+  b.hidden = isSecureContext && !('Notification' in window)
+  b.disabled = blocked
+  b.className = notifying() ? 'on' : ''
+  b.title = blocked ? t('blockedHow') : s
+  b.setAttribute('aria-label', s)
+  b.lastElementChild.textContent = s
+}
+async function setNotify(on) {
+  if (on && !isSecureContext) { location.href = 'http://localhost' + (location.port ? ':' + location.port : '') + '/mail/#notify'; return }
+  if (on && Notification.permission === 'default') await Notification.requestPermission()
+  wanted = on
+  try { localStorage.setItem('notify', on ? '1' : '0') } catch (e) {}
+  bell(); schedule()
+}
+function notify(list) {
+  if (!notifying() || !list.length || (!document.hidden && document.hasFocus())) return
+  const many = list.length > 3
+  for (const m of many ? [list[0]] : list) {
+    // The tag keeps two open tabs from showing the same message twice
+    const n = new Notification(many ? t('many')(list.length) : m.subject || t('noSubject'), { body: many ? '' : [m.to, m.site].filter(Boolean).join(' - '), tag: m.id, icon: '?icon=png' })
+    n.onclick = () => { window.focus(); location.hash = many ? '#/unread' : '#/all/' + m.id; n.close() }
+  }
+}
+
+// ---------------------------------------------------------------- list
+
+let mails = [], tag = '', state = 'loading'
+let folder = 'all', current = null, shown = null, tab = 'html'
+const picked = new Set()
+const folders = {
+  all: () => true, unread: m => !m.seen, read: m => m.seen, star: m => m.star, files: m => m.files > 0
+}
+const inFolder = f => f.startsWith('site:') ? m => m.site === f.slice(5) : folders[f] || folders.all
+const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')   // "don hang" finds "Đơn hàng"
+function rows() {
+  const q = plain($('find').value.trim()).split(/\s+/).filter(Boolean)
+  return mails.filter(inFolder(folder)).filter(m => { if (!q.length) return true; const s = plain([m.to, m.from, m.subject, m.text, m.site].join('\n')); return q.every(w => s.includes(w)) })
+}
+const go = (f, id) => { location.hash = '#/' + encodeURIComponent(f) + (id ? '/' + id : '') }
+
+function drawFolders() {
+  const item = (f, name, pic) => {
+    const list = mails.filter(inFolder(f)), hot = list.filter(m => !m.seen).length
+    // "Unread" and the sites count unread mail, in colour. The rest show their total.
+    const useHot = hot > 0 && (f === 'unread' || f.startsWith('site:')), n = useHot ? hot : list.length
+    const b = el('button', '', icon(pic), el('span', 'name', name), el('span', 'num' + (useHot ? ' hot' : ''), n ? String(n) : ''))
+    b.dataset.key = 'f:' + f
+    if (useHot) b.title = t('unread') + ': ' + hot + ' / ' + list.length
+    if (f === folder) b.setAttribute('aria-current', 'page')
+    b.onclick = () => go(f)
+    return b
+  }
+  const sites = [...new Set(mails.map(m => m.site).filter(Boolean))].sort()
+  if (folder.startsWith('site:') && !sites.includes(folder.slice(5))) sites.push(folder.slice(5))
+  $('folders').replaceChildren(item('all', t('all'), 'all'), ...['unread', 'read', 'star', 'files'].map(f => item(f, t(f), f)),
+    ...(sites.length ? [el('h2', '', t('sites')), ...sites.map(s => item('site:' + s, s, 'site'))] : []))
+}
+function drawRow(m, showSite) {
+  const li = el('li', (m.seen ? '' : 'new') + (picked.has(m.id) ? ' sel' : ''))
+  const c = el('input'); c.type = 'checkbox'; c.checked = picked.has(m.id); c.dataset.key = 'c:' + m.id
+  c.setAttribute('aria-label', t('select') + ': ' + (m.subject || t('noSubject')))
+  c.onchange = () => { c.checked ? picked.add(m.id) : picked.delete(m.id); draw() }
+  const s = el('button', 'star' + (m.star ? ' on' : ''), icon('star')); s.dataset.key = 's:' + m.id
+  s.title = t(m.star ? 'noStar' : 'addStar'); s.setAttribute('aria-label', s.title); s.setAttribute('aria-pressed', m.star)
+  s.onclick = () => act(m.star ? 'unstar' : 'star', [m.id])
+  const time = el('time', '', when(m.time)); time.title = new Date(m.time * 1000).toLocaleString(locale())
+  const b = el('button', 'row', el('span', 'to', m.to || t('noTo')),
+    el('span', 'subj', el('b', '', m.subject || t('noSubject')), m.text ? el('span', 'snip', '  -  ' + m.text) : null),
+    el('span', 'side', showSite && m.site ? el('span', 'site', m.site) : null, m.files ? icon('files') : null), time)
+  b.dataset.key = 'm:' + m.id
+  b.onclick = () => go(folder, m.id)
+  li.append(c, s, b)
+  return li
+}
+function draw() {
+  const list = rows(), ids = new Set(list.map(m => m.id))
+  for (const id of picked) if (!ids.has(id)) picked.delete(id)
+  const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null, top = $('list').scrollTop
+  drawFolders()
+  const showSite = !folder.startsWith('site:') && new Set(mails.map(m => m.site)).size > 1
+  $('list').replaceChildren(...list.map(m => drawRow(m, showSite)))
+  $('list').scrollTop = top
+  if (key) { const e = all('[data-key]').find(e => e.dataset.key === key); if (e) e.focus({ preventScroll: true }) }
+
+  $('list').hidden = !list.length
+  $('none').hidden = list.length > 0
+  if (!list.length) {
+    const first = state === 'ok' && !mails.length
+    $('none').children[1].textContent = state !== 'ok' ? t(state) : first ? t('firstTitle') : $('find').value.trim() ? t('noMatch') : t(folder === 'unread' ? 'emptyUnread' : 'empty')
+    $('none').children[2].replaceChildren(...(state === 'off' ? [t('offHow')] : first ? t('first') : []).map(s => el('p', '', ...sentence(s))))
+  }
+  const chosen = list.filter(m => picked.has(m.id))
+  $('all').checked = list.length > 0 && chosen.length === list.length
+  $('all').indeterminate = chosen.length > 0 && chosen.length < list.length
+  $('all').disabled = !list.length
+  $('tools').querySelector('[data-do=read]').disabled = !chosen.some(m => !m.seen)
+  $('tools').querySelector('[data-do=unread]').disabled = !chosen.some(m => m.seen)
+  $('tools').querySelector('[data-do=delete]').disabled = !chosen.length
+  $('count').textContent = chosen.length ? t('picked')(chosen.length) : list.length ? t('count')(list.length) : ''
+
+  const n = mails.filter(m => !m.seen).length
+  document.title = (n ? '(' + n + ') ' : '') + 'InitDev Mail'
+  const href = n ? '?icon=new' : '?icon=tab', link = document.querySelector('link[rel=icon]')
+  if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+  if (current) drawActions()
+}
+
+// Change the page first, then save: the answer of the server comes with the next refresh
+async function act(what, ids) {
+  if (what === 'delete') mails = mails.filter(m => !ids.includes(m.id))
+  else mails.forEach(m => { if (ids.includes(m.id)) { if (what.endsWith('star')) m.star = what === 'star'; else m.seen = what === 'read' } })
+  draw()
+  busy++
+  try { await fetch('?', { method: 'POST', headers: { 'X-InitDev': '1' }, body: new URLSearchParams({ do: what, ids: ids.join(',') }) }) } catch (e) {}
+  busy--
+  refresh()
+}
+let busy = 0
+async function refresh() {
+  try {
+    const r = await fetch('?list=' + tag, { cache: 'no-store' })
+    if (busy) return
+    if (r.status === 204) return
+    if (!r.ok) throw 0
+    const d = await r.json()
+    if (busy) return
+    tag = d.tag; mails = d.mails; state = 'ok'
+    if (known) notify(mails.filter(m => !known.has(m.id)))
+    known = new Set(mails.map(m => m.id))
+    draw()
+    if (current && !mails.some(m => m.id === current)) go(folder)
+  } catch (e) {
+    tag = ''
+    if (!mails.length) { state = 'off'; draw() }
+  }
+}
+
+// ---------------------------------------------------------------- one message
+
+const near = step => { const l = rows().map(m => m.id), i = l.indexOf(current); return i < 0 ? trail[step > 0 ? 1 : 0] : l[i + step] }
+// In "Unread", an opened message leaves the list at once. Its neighbours are remembered.
+let trail = []
+function drawActions() {
+  const m = mails.find(m => m.id === current)
+  if (!m) return
+  const b = $('mStar'), s = t(m.star ? 'noStar' : 'addStar')
+  b.classList.toggle('star', m.star); b.classList.toggle('on', m.star); b.lastElementChild.textContent = s; b.title = s; b.setAttribute('aria-label', s)
+  $('newer').disabled = !near(-1); $('older').disabled = !near(1)
+}
+function heads() {
+  $('subject').textContent = shown.subject || t('noSubject')
+  $('heads').replaceChildren(...[...shown.headers, ['Received', new Date(shown.time * 1000).toLocaleString(locale())]].flatMap(h => [el('dt', '', t(h[0])), el('dd', '', h[1])]))
+}
+// A new frame each time: changing the address of a frame would add a step to the Back button
+function frame(src) {
+  const old = $('html'), f = old.cloneNode()
+  f.removeAttribute('src')
+  if (src) f.src = src
+  old.replaceWith(f)
+}
+async function open(id) {
+  const r = await fetch('?view=' + encodeURIComponent(id))
+  if (!location.hash.endsWith('/' + id)) return
+  if (!r.ok) { go(folder); return }
+  const m = await r.json()
+  if (!location.hash.endsWith('/' + id)) return
+  current = id; shown = m
+  const l = rows().map(x => x.id), i = l.indexOf(id)
+  if (i >= 0) trail = [l[i - 1], l[i + 1]]
+  heads()
+  $('files').replaceChildren(...m.files.map(f => { const a = el('a', '', icon('files'), f.name + ' (' + size(f.size) + ')'); a.href = '?file=' + id + '&n=' + f.n; a.download = f.name; return a }))
+  $('files').hidden = !m.files.length
+  frame(m.html ? '?html=' + id : '')
+  // Links in plain text become clickable
+  $('text').replaceChildren(...m.text.split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'])/).map((s, i) => {
+    if (i % 2 === 0) return s
+    const a = el('a', '', s); a.href = s; a.target = '_blank'; a.rel = 'noreferrer'; return a
+  }))
+  $('raw').textContent = ''
+  const has = { html: m.html, text: !m.html || m.text.trim() !== '', raw: true }
+  all('[data-tab]').forEach(b => { b.hidden = !has[b.dataset.tab] })
+  $('box').hidden = true; $('mail').hidden = false
+  show(has[tab] ? tab : m.html ? 'html' : 'text', false)
+  $('subject').focus({ preventScroll: true })
+  const row = mails.find(x => x.id === id)
+  if (row && !row.seen) act('read', [id]); else drawActions()
+}
+async function show(name, remember = true) {
+  if (remember) tab = name
+  all('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === name))
+  $('paper').hidden = $('phone').hidden = name !== 'html'
+  $('text').hidden = name !== 'text'; $('raw').hidden = name !== 'raw'
+  if (name === 'raw' && !$('raw').textContent) { const id = current, s = await (await fetch('?raw=' + id)).text(); if (id === current) $('raw').textContent = s }
+}
+function closeMail() {
+  if ($('mail').hidden) return
+  const id = current
+  current = shown = null
+  $('mail').hidden = true; $('box').hidden = false; frame('')
+  const e = all('[data-key]').find(e => e.dataset.key === 'm:' + id)
+  if (e) e.focus()
+}
+
+// ---------------------------------------------------------------- controls
+
+all('[data-tab]').forEach(b => { b.onclick = () => show(b.dataset.tab) })
+all('[data-lang]').forEach(b => {
+  b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('lang', lang) } catch (e) {} translate(); draw(); if (shown) heads() }
+})
+all('[data-do]').forEach(b => {
+  b.onclick = () => { const ids = [...picked]; if (b.dataset.do === 'delete' && !confirm(t('sure')(ids.length))) return; picked.clear(); act(b.dataset.do, ids) }
+})
+$('all').onchange = () => { rows().forEach(m => $('all').checked ? picked.add(m.id) : picked.delete(m.id)); draw() }
+$('find').oninput = () => { if (current) go(folder); draw() }
+$('bell').onclick = () => setNotify(!notifying())
+$('back').onclick = () => go(folder)
+$('newer').onclick = () => go(folder, near(-1))
+$('older').onclick = () => go(folder, near(1))
+$('mStar').onclick = () => act(mails.find(m => m.id === current).star ? 'unstar' : 'star', [current])
+$('mUnread').onclick = () => { const id = current; go(folder); act('unread', [id]) }
+$('mDel').onclick = () => { const id = current, next = near(1) || near(-1); go(folder, next); act('delete', [id]) }
+$('phone').onclick = () => { const on = $('paper').classList.toggle('phone'); $('phone').setAttribute('aria-pressed', on) }
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.key === '/' && document.activeElement !== $('find')) { e.preventDefault(); $('find').focus() }
+  else if (e.key === 'Escape' && current) go(folder)
+})
+
+// Addresses: #/unread, #/site:shop, #/all/<message>
+function route() {
+  if (location.hash === '#notify') { history.replaceState(null, '', location.pathname); setNotify(true) }
+  const p = location.hash.replace(/^#\/?/, '').split('/'), f = decodeURIComponent(p[0] || 'all')
+  const next = folders[f] || f.startsWith('site:') ? f : 'all'
+  if (next !== folder) { folder = next; picked.clear(); trail = []; $('list').scrollTop = 0 }
+  if (p[1]) open(p[1]); else closeMail()
+  draw()
+}
+addEventListener('hashchange', route)
+
+// Looks for new mail every 3 seconds, and only when someone can see the result:
+//   page visible                          a plain timer
+//   page hidden, notifications on         a worker, because browsers slow down the timers of hidden tabs
+//   page hidden, notifications off        nothing runs at all
+let timer = null, worker = null
+function schedule() {
+  const inWorker = document.hidden && notifying()
+  clearInterval(timer); timer = null
+  if (worker && !inWorker) { worker.terminate(); worker = null }
+  if (inWorker && !worker) {
+    try {
+      const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 3000)']))
+      worker = new Worker(url); worker.onmessage = refresh; URL.revokeObjectURL(url)
+    } catch (e) { timer = setInterval(refresh, 3000) }
+  }
+  if (!document.hidden) timer = setInterval(refresh, 3000)
+}
+document.addEventListener('visibilitychange', () => { schedule(); if (!document.hidden) refresh() })
+// Turned on or off in another tab
+addEventListener('storage', e => { if (e.key === 'notify') { wanted = e.newValue === '1'; bell(); schedule() } })
+schedule()
+translate(); draw()
+refresh().then(route)
+</script>
+</body>
+</html>

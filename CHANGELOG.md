@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.2.0 - 2026-12-26
+
+After updating, run `dev sync` once to add `mail.test` to the hosts file.
+
+### Added
+
+- Mail page at `http://mail.test` (`dev mail`): shows the email sent by PHP, WordPress and new Laravel sites instead of delivering it. In English and Vietnamese, with folders, search, stars, a folder for each site and optional Windows notifications.
+- `dev php`, `dev php set`, `dev php reset`: upload size, run time, memory, input variables and time zone
+- `dev remove <name> [--db]`: removes a site, keeping its files and a database export in `backup`
+- `dev restore <file> <site> --url=<old address>`: imports the database of a live WordPress site and changes its address
+- `dev restore` reads `.sql.gz`
+- `dev backup --db=<name>`: exports one database
+- `dev logs -f` follows a log, and `dev logs <site>` shows the log of a WordPress or Laravel site
+- `dev clean`: deletes old versions and shortens large logs
+
+### Changed
+
+- **Email from PHP's `mail()` is now caught.** Sites that really send mail with `SMTP` or `sendmail_path` in `custom.ini` keep doing so.
+- `dev sync` applies changes in `config\php\*.ini`, restarting only PHP
+- The Nginx upload limit follows the PHP settings, including `custom.ini`
+- Logs larger than 10 MB are shortened when InitDev starts
+
+### Fixed
+
+- Option values with a colon, such as `--cmd="npm run dev:web"`, could be cut at the colon
+- A new site no longer takes over the PHP version and HTTPS setting of a removed site with the same name
+- `dev restore` put a dump containing `USE` into the database named in the dump instead of the one asked for
+
 ## 1.1.0 - 2026-12-21
 
 ### Added
