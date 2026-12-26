@@ -2,7 +2,7 @@
 # https://inithtml.com | Copyright (c) 2026 Init HTML | MIT License
 # Run it through dev.cmd. Works with Windows PowerShell 5.1 and later.
 
-$Version = '1.3.0'
+$Version = '1.4.0'
 $Repo = 'brokensmile2103/initdev'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -412,12 +412,12 @@ opcache.file_cache_fallback = 1
   Save-Text $ini (($l -join "`n") + "`n")
 }
 
-# ---------------------------------------------------------------- pages: initdev.test, mail.test and db.test
+# ---------------------------------------------------------------- pages: initdev.test, mail.test, db.test and log.test
 # core/home is a plain page with links to the others.
 # core/mail/catch.php saves what PHP sends with mail(), core/mail/index.php shows it. core/db/index.php shows
-# the databases, read only. They use what is already running, there is no extra service.
+# the databases, read only, and core/log/index.php the logs. They use what is already running, there is no extra service.
 
-$Pages = 'initdev', 'mail', 'db'
+$Pages = 'initdev', 'mail', 'db', 'log'
 function Get-SendmailCommand([string]$php) { "`"$php`" -n `"$(P 'core/mail/catch.php')`" -t" }
 # The pages that have a .test name of their own. A site of the user with the same name comes first.
 function Get-PageNames($c) { $taken = @(Get-Sites $c | ForEach-Object Name); $Pages | Where-Object { $_ -notin $taken } }
@@ -430,7 +430,8 @@ function Get-HomeConf($c) {
   "        root `"$(Fwd (P 'core/home'))`";`n        location / { try_files /index.html =404; }`n        location ~ ^/(logo|favicon)\.svg`$ { root `"$(Fwd (P 'core/mail'))`"; }`n        location = /about.json { default_type application/json; return 200 '{`"version`":`"$Version`",`"names`":[$names]}'; }"
 }
 function Get-PageConf($c, [string]$page, [string]$path) {
-  "        location $path {`n            root `"$(Fwd (P "core/$page"))`";`n            rewrite ^ /index.php break;`n            include `"$(Fwd (P 'config/nginx/fastcgi.conf'))`";`n            fastcgi_pass 127.0.0.1:$(Get-PhpPort $c.defaultPhp);`n        }"
+  # Nothing to gain from gzip on the same computer
+  "        location $path {`n            gzip off;`n            root `"$(Fwd (P "core/$page"))`";`n            rewrite ^ /index.php break;`n            include `"$(Fwd (P 'config/nginx/fastcgi.conf'))`";`n            fastcgi_pass 127.0.0.1:$(Get-PhpPort $c.defaultPhp);`n        }"
 }
 function Open-Page([string]$page) {
   Assert-Running
@@ -584,7 +585,7 @@ $(if (Test-HttpsReady $c) { "        listen 127.0.0.1:$($c.ports.https) ssl defa
         listen 127.0.0.1:$($c.ports.http);
         server_name localhost 127.0.0.1;
 $(Get-HomeConf $c)
-$(('mail', 'db' | ForEach-Object { "        location = /$_ { return 302 http://`$http_host/$_/; }`n$(Get-PageConf $c $_ "^~ /$_/")" }) -join "`n")
+$(('mail', 'db', 'log' | ForEach-Object { "        location = /$_ { return 302 http://`$http_host/$_/; }`n$(Get-PageConf $c $_ "^~ /$_/")" }) -join "`n")
     }
 $(($pageNames | ForEach-Object { "    server {`n        listen 127.0.0.1:$($c.ports.http);`n$(if (Test-HttpsReady $c) { "        listen 127.0.0.1:$($c.ports.https) ssl;`n" })        server_name $_.test;`n$(if ($_ -eq 'initdev') { Get-HomeConf $c } else { Get-PageConf $c $_ '/' })`n    }" }) -join "`n")
     include "$(Fwd $sites)/*.conf";
@@ -642,15 +643,16 @@ function Write-AllConfig($c) {
   # Never from the supervisor: started by Windows, it may not see the user's profile folder
   if ($c.https -and -not $script:IsSupervisor) { try { [void](Update-Certificate $c) } catch { Warn "HTTPS certificate: $($_.Exception.Message)"; Write-Log "HTTPS certificate: $($_.Exception.Message)" } }
   Write-NginxConfig $c
-  Write-SiteDbs $c
+  Write-SiteList $c
   Write-Shims $c
 }
-# Tells the database page which site uses which database
-function Write-SiteDbs($c) {
+# Tells the database and log pages about the sites
+function Write-SiteList($c) {
   $list = @(foreach ($s in (Get-Sites $c)) {
-    if ($s.Type -notin 'wordpress', 'laravel', 'php') { continue }
-    $d = Get-SiteDb $c $s
-    if ($d -and $d.Local) { [ordered]@{ name = $s.Name; db = $d.Name } }
+    $x = [ordered]@{ name = $s.Name; type = $s.Type; dir = (Fwd $s.Dir) }
+    $d = if ($s.Type -in 'wordpress', 'laravel', 'php') { Get-SiteDb $c $s }
+    if ($d -and $d.Local) { $x.db = $d.Name }
+    $x
   })
   Save-Text (P 'run/sites.json') (ConvertTo-Json -InputObject $list -Depth 3)
 }
@@ -1462,17 +1464,26 @@ function Resolve-Db($c, [string]$name) {
   if ($s) { $d = Get-SiteDb $c $s; if ($d -and $d.Local) { return $d.Name } }
   $name
 }
-function Invoke-DbTool($c, [string[]]$argv, $o) {
+# Runs core/db/cli.php or core/log/cli.php and shows what it says
+function Invoke-PageTool($c, [string]$page, [string[]]$argv, $o) {
   if ($o.json) { $argv += '--json' }
   # PHP runs in UTC by default, dates are shown in the time of this computer
   $env:INITDEV_UTC_OFFSET = [string][int][TimeZoneInfo]::Local.GetUtcOffset([DateTime]::Now).TotalMinutes
   $old = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   # stderr is kept apart, so that --json stays valid JSON
-  $err = P "tmp/db-$PID.err"
-  try { & (Get-PhpExe $c) (P 'core/db/cli.php') @argv 2>$err | ForEach-Object { [Console]::Out.WriteLine($_) } } finally { $ErrorActionPreference = $old }
+  $err = P "tmp/$page-$PID.err"
+  $said = $null
+  $color = @{ FATAL = 'Red'; ERROR = 'Red'; WARNING = 'Yellow'; NOTICE = 'Cyan'; DEPRECATED = 'Cyan'; INFO = 'Green' }
+  try {
+    & (Get-PhpExe $c) (P "core/$page/cli.php") @argv 2>$err | ForEach-Object {
+      if ($_ -cmatch '^ERROR: (.*)') { $said = $Matches[1] }
+      elseif ($page -eq 'log' -and -not $o.json -and $_ -cmatch '^(FATAL|ERROR|WARNING|NOTICE|DEPRECATED|INFO) ') { Write-Host $_ -ForegroundColor $color[$Matches[1]] }
+      else { [Console]::Out.WriteLine($_) }
+    }
+  } finally { $ErrorActionPreference = $old }
   $code = $LASTEXITCODE
-  $text = if (Test-Path $err) { (@(Get-Content -LiteralPath $err -Encoding UTF8) -join "`n").Trim() }
+  $text = if ($said) { $said } elseif (Test-Path $err) { (@(Get-Content -LiteralPath $err -Encoding UTF8) -join "`n").Trim() }
   Remove-Item $err -Force -ErrorAction SilentlyContinue
   if ($code -ne 0) { Fail $(if ($text) { $text } else { "Command failed (exit code $code)" }) }
 }
@@ -1491,13 +1502,13 @@ Usage:
   Assert-Running
   $c = Read-Config
   switch ($what) {
-    'tables' { Invoke-DbTool $c $(if ($a) { @('tables', (Resolve-Db $c $a)) } else { @('list') }) $o; return }
-    { $_ -in 'mark', 'diff' } { if (-not $a) { Fail $usage }; Invoke-DbTool $c @($what, (Resolve-Db $c $a)) $o; return }
+    'tables' { Invoke-PageTool $c 'db' $(if ($a) { @('tables', (Resolve-Db $c $a)) } else { @('list') }) $o; return }
+    { $_ -in 'mark', 'diff' } { if (-not $a) { Fail $usage }; Invoke-PageTool $c 'db' @($what, (Resolve-Db $c $a)) $o; return }
     'slow' {
       $argv = @('slow')
       if ($a) { $argv += $(if ($a -in 'on', 'off', 'clear') { $a } else { Resolve-Db $c $a }) }
       if ($b) { $argv += $b }
-      Invoke-DbTool $c $argv $o; return
+      Invoke-PageTool $c 'db' $argv $o; return
     }
     'help' { Say $usage; return }
   }
@@ -1507,7 +1518,7 @@ Usage:
     $f = P "tmp/query-$PID.sql"
     try {
       Save-Text $f $(if ($o.file) { [IO.File]::ReadAllText((Resolve-Path $o.file).ProviderPath, $Utf8) } else { $a })
-      Invoke-DbTool $c @('query', $db, $f) $o
+      Invoke-PageTool $c 'db' @('query', $db, $f) $o
     } finally { Remove-Item $f -Force -ErrorAction SilentlyContinue }
     return
   }
@@ -1530,7 +1541,8 @@ This computer runs InitDev: Nginx, PHP, MariaDB and Redis on Windows, controlled
 | Command | Use it to |
 |---|---|
 | ``dev status`` / ``dev list`` | see the services / the sites and their PHP versions |
-| ``dev logs <site>`` / ``dev logs php-8.4`` | read the last errors of a site / of PHP |
+| ``dev logs <site> --level=warning`` | read the errors of a site, newest first, with PHP, Nginx and WordPress or Laravel together. ``--json`` for JSON |
+| ``dev logs <site> --since=2m`` | check that a fix worked: open the page again, then look for new errors |
 | ``dev db <site> "SELECT ..."`` | run SQL. ``--file=query.sql`` for longer queries, ``--json`` for JSON |
 | ``dev db tables <site>`` | list tables with real row counts and sizes |
 | ``dev db mark <site>``, later ``dev db diff <site>`` | check exactly what a migration changed |
@@ -1540,7 +1552,7 @@ This computer runs InitDev: Nginx, PHP, MariaDB and Redis on Windows, controlled
 
 - ``php``, ``composer`` and ``wp`` use the default PHP version. ``dev list`` shows which version a site uses.
 - Email sent with PHP ``mail()`` is not delivered. It is shown at ``$(Get-PageUrl (Read-Config) 'mail')``.
-- Ask the user before running ``dev remove``, ``dev clean``, ``dev restore --force``, ``dev update`` or ``dev use mariadb``, and before SQL that deletes data.
+- Ask the user before running ``dev remove``, ``dev clean``, ``dev logs clear``, ``dev restore --force``, ``dev update`` or ``dev use mariadb``, and before SQL that deletes data.
 - ``dev help`` lists every command.
 $AiEnd
 "@.Replace("`r`n", "`n")
@@ -1923,21 +1935,50 @@ function Enter-Shell([string]$name) {
   Say "PHP $($s.Php) | $($s.Dir) | type exit to leave"
   & powershell.exe -NoLogo -ExecutionPolicy Bypass
 }
-function Show-Logs([string]$name, [bool]$follow) {
+function Invoke-Logs([string]$name, [string]$target, $o) {
+  $c = Read-Config
+  if ($name -eq 'open') { Open-Page 'log'; return }
+  if ($name -eq 'clear') {
+    if (-not $target -and -not $o.yes -and -not (Ask-Yes 'Empty the logs of all sites and of InitDev?' $true)) { return }
+    Invoke-PageTool $c 'log' @('clear', $target | Where-Object { $_ }) @{}
+    return
+  }
+  if ($name -eq 'help') {
+    Say @"
+  dev logs                         newest problems of all sites and services, repeated ones once
+  dev logs <name>                  a site, or initdev | nginx | mariadb | redis | php | php-8.4
+      --level=warning              only warnings and worse: fatal, error, warning, notice, info
+      --since=10m                  only the last 10 minutes; also 30s, 2h, 1d
+      --find="text"  --limit=50  --json
+  dev logs <name> -f               follow the file as it grows
+  dev logs clear [name]            empty all logs, or those of one site or service
+  dev logs open                    the log page (http://log.test)
+"@
+    return
+  }
+  if ($o.follow) { Watch-Log $c $name; return }
+  $argv = @('show')
+  if ($name) { $argv += $name }
+  foreach ($k in 'level', 'since', 'find', 'limit') { if ($o[$k]) { $argv += "--$k=$($o[$k])" } }
+  Invoke-PageTool $c 'log' $argv $o
+}
+# dev logs -f: the newest lines are at the bottom here
+function Watch-Log($c, [string]$name) {
   if (-not $name) { $name = 'initdev' }
   $name = $name -replace '\.test$', ''
+  if ($name -eq 'php') { $name = "php-$($c.defaultPhp)" }
   $try = @((P "logs/$name.log"), (P "logs/app-$name.log"))
-  $s = Get-Sites (Read-Config) | Where-Object { $_.Name -eq $name }
+  $s = Get-Sites $c | Where-Object { $_.Name -eq $name }
   if ($s) {
     # WordPress and Laravel write their own log
     $try += Join-Path $s.Dir 'wp-content/debug.log'
     $try += @(Get-ChildItem (Join-Path $s.Dir 'storage/logs') -Filter 'laravel*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | ForEach-Object FullName)
   }
   $f = $try | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-  if (-not $f -and $s) { Say "$name has not logged anything yet.$(if ($s.Type -notin 'node', 'app', 'static') { " PHP errors are in: dev logs php-$($s.Php)" })"; return }
+  if (-not $f -and $s) { Say "$name has not logged anything yet.$(if ($s.Type -notin 'node', 'app', 'static') { " PHP errors are in: dev logs php-$($s.Php) -f" })"; return }
   if (-not $f) { Fail "No log named '$name'. Available: $((Get-ChildItem (P 'logs') -Filter *.log | ForEach-Object BaseName) -join ', ')" }
-  if ($follow) { Write-Host "$f   (Ctrl+C to stop)" -ForegroundColor Cyan; Get-Content -LiteralPath $f -Tail 40 -Encoding UTF8 -Wait }
-  else { Get-Content -LiteralPath $f -Tail 40 -Encoding UTF8 }
+  Write-Host "$f   (Ctrl+C to stop)" -ForegroundColor Cyan
+  Get-Content -LiteralPath $f -Tail 40 -Encoding UTF8 -Wait
 }
 
 # ---------------------------------------------------------------- updating InitDev itself
@@ -2190,7 +2231,10 @@ InitDev - https://inithtml.com
                                    import a live WordPress database and change its address
   dev redis flush                  empty the Redis cache
   dev autostart on | off | status [app]
-  dev logs [initdev|nginx|mariadb|redis|php-8.4|site] [-f]     -f keeps following
+  dev logs [site|initdev|nginx|mariadb|redis|php] [--level=error] [--since=10m] [--find=text] [--json]
+                                   problems, newest first; -f follows the file as it grows
+  dev logs open                    the same in the browser (http://log.test)
+  dev logs clear [name]            empty all logs, or those of one site or service
   dev ai [--print]                 write www\CLAUDE.md, so Claude Code knows InitDev
   dev clean                        delete old versions and large logs, asks first
 
@@ -2203,7 +2247,7 @@ InitDev - https://inithtml.com
 function Invoke-Main([string[]]$argv) {
   $pos = New-Object Collections.Generic.List[string]
   $o = @{}
-  $withValue = 'port', 'cmd', 'path', 'php', 'locale', 'dir', 'url', 'file'
+  $withValue = 'port', 'cmd', 'path', 'php', 'locale', 'dir', 'url', 'file', 'level', 'since', 'find', 'limit'
   for ($i = 0; $i -lt $argv.Count; $i++) {
     if ($argv[$i] -match '^--([a-z-]+)(?:=(.*))?$') {
       $k = $Matches[1]
@@ -2250,7 +2294,7 @@ function Invoke-Main([string[]]$argv) {
     }
     'https' { Invoke-Https $a1 $a2 }
     'autostart' { Invoke-Autostart $a1 $a2 }
-    'logs' { Show-Logs $a1 ([bool]$o.follow) }
+    'logs' { Invoke-Logs $a1 $a2 $o }
     'setup' { Invoke-Setup $o }
     'version' { Say "InitDev $Version" }
     '__check' { $c = Read-Config; Write-AllConfig $c; Test-NginxConfig $c }

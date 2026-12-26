@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.4.0 - 2026-12-26
+
+After updating, run `dev sync` once to add `log.test` to the hosts file.
+
+### Added
+
+- Log page at `http://log.test` (`dev logs open`): the messages of WordPress, Laravel, PHP, Nginx, apps and services in one place, newest first. Repeated messages are listed once with a count. Filter by site, severity or text, open the stack trace, copy it, or show only what is logged from now on. In English and Vietnamese.
+- `dev logs clear [name]`: empties all logs, or those of one site or service. Clearing a site also removes its messages from the PHP and Nginx logs and keeps those of other sites.
+- `dev logs` options: `--level`, `--since`, `--find`, `--limit` and `--json`
+
+### Changed
+
+- `dev logs <site>` also shows what PHP and Nginx logged for that site, with the newest message first
+- `dev logs` without a name shows the newest problems of all sites and services. For the log of InitDev itself, use `dev logs initdev`.
+- `dev ai` tells the assistant how to look for new errors after a fix. Run it again to refresh `www\CLAUDE.md`.
+
+### Fixed
+
+- Errors of the `dev db` tools were followed by a second, meaningless error line
+
 ## 1.3.0 - 2026-12-26
 
 After updating, run `dev sync` once to add `initdev.test` and `db.test` to the hosts file.

@@ -39,6 +39,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:.15rem 0;curs
   <ul>
     <li><a id="mail" href="http://mail.test/"><svg viewBox="0 0 24 24"><path d="M3 6h18v12.500H3zM3 7l9 6.500L21 7"/></svg><span><b>mail.test</b><small data-t="mail">Read the email your sites send</small></span></a></li>
     <li><a id="db" href="http://db.test/"><svg viewBox="0 0 24 24"><path d="M4.500 6c0-1.400 3.400-2.500 7.500-2.500S19.500 4.600 19.500 6 16.100 8.500 12 8.500 4.500 7.400 4.500 6zM4.500 6v12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500V6M4.500 12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500"/></svg><span><b>db.test</b><small data-t="db">See tables, changes and slow queries</small></span></a></li>
+    <li><a id="log" href="http://log.test/"><svg viewBox="0 0 24 24"><path d="M5.500 3.500h9l4 4v13h-13zM14 3.500V8h4.500M8.500 12h7M8.500 16h4.500"/></svg><span><b>log.test</b><small data-t="log">Find errors in all sites and services</small></span></a></li>
     <li><a id="docs" href="https://folio.inithtml.com/en/initdev"><svg viewBox="0 0 24 24"><path d="M12 6.500C10 5 7 4.500 3.500 4.500v14c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2v-14C17 4.500 14 5 12 6.500zM12 6.500v14"/></svg><span><b data-t="docs">Documentation</b><small data-t="docsAbout">Guides and every dev command</small></span></a></li>
   </ul>
 </main>
@@ -48,8 +49,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:.15rem 0;curs
 </footer>
 <script>
 const words = {
-  en: { about: 'Lightweight local web development for Windows', mail: 'Read the email your sites send', db: 'See tables, changes and slow queries', docs: 'Documentation', docsAbout: 'Guides and every dev command' },
-  vi: { about: 'Môi trường lập trình web gọn nhẹ cho Windows', mail: 'Xem email các dự án gửi đi', db: 'Xem các bảng, thay đổi và query chậm', docs: 'Tài liệu', docsAbout: 'Hướng dẫn và toàn bộ lệnh dev' }
+  en: { about: 'Lightweight local web development for Windows', mail: 'Read the email your sites send', db: 'See tables, changes and slow queries', log: 'Find errors in all sites and services', docs: 'Documentation', docsAbout: 'Guides and every dev command' },
+  vi: { about: 'Môi trường lập trình web gọn nhẹ cho Windows', mail: 'Xem email các dự án gửi đi', db: 'Xem các bảng, thay đổi và query chậm', log: 'Xem lỗi của mọi dự án và dịch vụ', docs: 'Tài liệu', docsAbout: 'Hướng dẫn và toàn bộ lệnh dev' }
 }
 const $ = id => document.getElementById(id)
 let lang = (navigator.languages || [navigator.language]).map(l => l.slice(0, 2).toLowerCase()).find(l => words[l]) || 'en'
@@ -63,11 +64,11 @@ function translate() {
 }
 document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('lang', lang) } catch (e) {} translate() } })
 translate()
-// /about.json says which names are free. A site of the user named "mail" or "db" keeps its name,
+// /about.json says which names are free. A site of the user named "mail", "db" or "log" keeps its name,
 // and http://localhost works even before "dev sync" has added the names to the hosts file.
 fetch('/about.json').then(r => r.json()).then(d => {
   $('version').textContent = ' · InitDev ' + d.version
-  for (const p of ['mail', 'db']) if (location.hostname !== 'initdev.test' || !d.names.includes(p)) {
+  for (const p of ['mail', 'db', 'log']) if (location.hostname !== 'initdev.test' || !d.names.includes(p)) {
     const url = 'http://localhost' + (location.port ? ':' + location.port : '') + '/' + p + '/'
     $(p).href = url; $(p).querySelector('b').textContent = 'localhost/' + p
   }

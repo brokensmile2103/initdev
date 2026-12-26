@@ -21,6 +21,7 @@ dev node api              # http://api.test -> your Node.js app
 - **Safer MariaDB upgrades.** InitDev exports your databases, upgrades a copy of the data, and rolls back if anything fails.
 - **A mail page.** Email sent by PHP and WordPress is caught and shown at `http://mail.test`, in English or Vietnamese. Nothing is delivered.
 - **A database page.** `http://db.test` shows sizes, rows, slow queries and exactly what a migration changed. It is read only.
+- **A log page.** `http://log.test` collects the errors of every site, newest first, with repeated ones listed once. No more digging for `debug.log`.
 - **Ready for AI assistants.** `dev ai` tells Claude Code how to use InitDev, and every database command has a `--json` form.
 - **Live WordPress database to local in one command**, including the change of address.
 - **PHP limits in one command**: upload size, run time, memory. Nginx follows by itself.
@@ -82,14 +83,15 @@ To return to the previous version later, run `dev update self --rollback`.
 | `dev sync` | Pick up folders you added to or removed from `www` |
 | `dev open [name]` | Open a site in your browser, or the InitDev home page |
 | `dev shell [name]` | PowerShell in the site folder, with that site's PHP version |
-| `dev logs [name] [-f]` | Show a log: `initdev`, `nginx`, `mariadb`, `redis`, `php-8.4` or a site name. `-f` keeps following it. |
+| `dev logs [name]` | Show problems, newest first: of everything, a site, `initdev`, `nginx`, `mariadb`, `redis` or `php`. See [Reading logs](#reading-logs). |
+| `dev logs clear [name]` | Empty all logs, or those of one site or service |
 | `dev mail` | See the email your sites sent |
 | `dev db open` | Look at your databases |
 | `dev clean` | Delete old versions and shorten large logs. Shows the sizes and asks first. |
 
 `php`, `composer`, `wp`, `mysql`, `mysqldump` and `redis-cli` also work in any PowerShell window. They use the default PHP version.
 
-`http://initdev.test` is the home page of InitDev, with links to [Mail](#mail), the [database page](#checking-databases) and the documentation. `http://localhost` shows the same page.
+`http://initdev.test` is the home page of InitDev, with links to [Mail](#mail), the [database page](#checking-databases), the [log page](#reading-logs) and the documentation. `http://localhost` shows the same page.
 
 ### Creating sites
 
@@ -235,6 +237,38 @@ The first time, Windows asks whether to trust "InitDev Local CA". This certifica
 
 For WordPress, `dev https on <site>` backs up the database and then replaces the old address in it. For Laravel, it updates `APP_URL` in `.env`.
 
+### Reading logs
+
+Open `http://log.test` or run `dev logs open`. WordPress writes to `wp-content\debug.log`, Laravel to `storage\logs`, and PHP and Nginx to files shared by all sites. This page puts them together and shows the newest message first.
+
+- **Repeated messages** are listed once, with how often and when they were written
+- **Filter** by site or service, severity, and any text: a message, a file or a plugin
+- **Click a message** for its stack trace, and copy it with one button
+- **Only from now on** hides everything older. Reload the page you are working on, and only what it logs is left.
+- **Clear** empties the logs you are looking at
+
+The same in PowerShell:
+
+```powershell
+dev logs shop --level=warning
+dev logs shop --since=10m
+dev logs clear shop
+```
+
+| Command | What it does |
+|---|---|
+| `dev logs [name]` | The newest 20 messages of everything, a site, or `initdev`, `nginx`, `mariadb`, `redis`, `php`, `php-8.4` |
+| `--level=warning` | Only this severity and worse: `fatal`, `error`, `warning`, `notice`, `deprecated`, `info` |
+| `--since=10m` | Only the last 10 minutes. Also `30s`, `2h`, `1d` |
+| `--find="text"` / `--limit=50` / `--json` | Search / show more / output for scripts |
+| `dev logs <name> -f` | Follow the log file as it grows |
+| `dev logs clear [name]` | Empty all logs, or those of one site or service. Messages of other sites stay in the PHP and Nginx logs |
+
+- WordPress writes a log only with `WP_DEBUG` and `WP_DEBUG_LOG` turned on in `wp-config.php`. `dev wp` turns them on. Without them, errors go to the PHP log and appear on the page too.
+- PHP does not write down which site a message came from. InitDev finds it by the folder in the message. A message without a path is listed under PHP.
+- Only the last 1 MB of a large log is read. Logs are read while the page is open, and nothing runs in the background.
+- If you have a site of your own named `log`, use `http://localhost/log/`.
+
 ### Mail
 
 Open `http://mail.test` or run `dev mail`. Every message sent with PHP's `mail()`, including WordPress, is kept on your computer instead of being delivered. You can read it as HTML, text or source, check the HTML at phone width, follow its links and save its attachments.
@@ -323,11 +357,11 @@ To move InitDev, run `dev stop`, move the folder, then run `dev.cmd setup` in th
 | Something is wrong and you don't know what | `dev status`, then `dev logs` |
 | "Another program is using a port" | The message names the program. Close it and run `dev start` again. |
 | A `.test` address is not found | Run `dev sync` and accept the administrator prompt |
-| `initdev.test`, `mail.test` or `db.test` is not found after an update | Run `dev sync` once, or start from `http://localhost` |
+| `initdev.test`, `mail.test`, `db.test` or `log.test` is not found after an update | Run `dev sync` once, or start from `http://localhost` |
 | "413 Request Entity Too Large" | `dev php set upload 2G` |
 | "This app is not running" page | `dev run <name>` |
 | The browser does not trust `https://` | `dev https on`, choose Yes, then restart the browser |
-| Blank page or error 500 | `dev logs php-8.4`, using the PHP version of that site |
+| Blank page or error 500 | `http://log.test`, or `dev logs <name> --level=error` |
 | `dev` is not recognized | Open a new PowerShell window |
 
 ## Security
@@ -336,7 +370,7 @@ InitDev is for local development only. Never use it as a public server.
 
 - All services listen on the local computer only, not on your network.
 - The MariaDB `root` user has no password, and new WordPress sites use `admin` / `admin`.
-- `mail.test` and `db.test` answer on this computer only, and only under their own names and `localhost`. `db.test` can read every database in InitDev.
+- `mail.test`, `db.test` and `log.test` answer on this computer only, and only under their own names and `localhost`. `db.test` can read every database in InitDev.
 - Redis 5 for Windows is an old, unofficial port. It is fine for testing a cache, not for production.
 
 Setup downloads components over HTTPS from their publishers. It checks SHA-256 for PHP, and for MariaDB when the publisher provides it, and verifies Microsoft's signature on the Visual C++ Runtime.

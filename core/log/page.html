@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InitDev Log</title>
+<link rel="icon" type="image/svg+xml" href="?icon=tab">
+<style nonce="{{nonce}}">
+:root{color-scheme:light dark;--bg:#fff;--side:#f2f6fd;--ink:#14213d;--dim:#56647f;--line:#dbe4f2;--hover:#f0f5fd;--pick:#d6e5fc;--key:#0350bd;--del:#b3202c;--delbg:#fde8ea;--chg:#7d4a00;--chgbg:#fdf0d5}
+@media (prefers-color-scheme:dark){:root{--bg:#111827;--side:#0c1322;--ink:#e4eaf6;--dim:#9aa8c2;--line:#263149;--hover:#1a2438;--pick:#1d3963;--key:#7db4ff;--del:#ff9da3;--delbg:#43202a;--chg:#f2bf6b;--chgbg:#3b2f17}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;height:100dvh;display:grid;grid-template:auto 1fr/16rem 1fr;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--side)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--key);outline-offset:-2px;border-radius:6px}
+svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+
+#brand{display:flex;align-items:center;gap:.65rem;padding:.75rem 1rem;color:inherit;text-decoration:none;font-size:1.15rem;font-weight:600}
+#brand img{width:2.25rem;height:2.25rem}
+#top{display:flex;align-items:center;gap:1rem;padding:.75rem 1rem .75rem 0}
+#search{position:relative;flex:1;max-width:44rem}
+#search svg{position:absolute;left:.8rem;top:50%;translate:0 -50%;color:var(--dim);pointer-events:none}
+#find{width:100%;height:2.6rem;padding:0 .8rem 0 2.7rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+::placeholder{color:var(--dim);opacity:1}
+
+nav{display:flex;flex-direction:column;min-height:0;padding:.25rem .75rem .75rem}
+#menu{overflow-y:auto;flex:1}
+#menu button{display:flex;align-items:center;gap:.75rem;width:100%;padding:.45rem .75rem;border-radius:8px;text-align:left}
+#menu button:hover{background:var(--line)}
+#menu [aria-current]{background:var(--pick);font-weight:600}
+#menu [aria-current] svg{color:var(--key)}
+#menu svg{color:var(--dim)}
+#menu .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu .num{color:var(--dim);font-size:.87rem;font-weight:400}
+#menu .num.bad{color:var(--del);font-weight:600}
+#menu h2{font-size:.87rem;font-weight:600;color:var(--dim);margin:1rem .75rem .3rem}
+#lang{display:flex;gap:1rem;padding:.6rem .75rem 0}
+#lang button{color:var(--dim);font-size:.87rem;padding:.15rem 0}
+#lang [aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:.3em}
+
+main{display:flex;flex-direction:column;min-width:0;min-height:0;margin:0 .75rem .75rem 0;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#head{padding:.85rem 1.25rem 0;border-bottom:1px solid var(--line);flex:none}
+#title{display:flex;align-items:baseline;gap:.75rem;flex-wrap:wrap;padding-bottom:.75rem}
+h1{font-size:1.3rem;line-height:1.3;font-weight:600;margin:0;overflow-wrap:anywhere}
+#body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.btn{display:inline-flex;align-items:center;gap:.45rem;height:2.2rem;padding:0 .8rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);white-space:nowrap}
+.btn:hover{background:var(--hover);border-color:var(--key)}
+.btn.main{background:#0350bd;border-color:#0350bd;color:#fff}
+.btn.main:hover{background:#02429c}
+.gap{flex:1}
+
+.note{margin:auto;padding:2.5rem 1.5rem;max-width:34rem;text-align:center;color:var(--dim)}
+.note img{width:4.5rem;height:4.5rem;margin-bottom:.75rem}
+.note h2{font-size:1.2rem;margin:0 0 .4rem;color:var(--ink)}
+.note p{margin:0 0 .7rem;text-wrap:pretty}
+
+.log{border-bottom:1px solid var(--line)}
+.log>button{display:grid;grid-template-columns:6.5rem 1fr auto;gap:.15rem .9rem;width:100%;padding:.75rem 1.25rem;text-align:left;align-items:baseline}
+.log>button:hover{background:var(--hover)}
+.lv{justify-self:start;font-size:.87rem;font-weight:600;padding:.1rem .5rem;border-radius:5px;background:var(--side);color:var(--dim)}
+.lv.fatal,.lv.error{background:var(--delbg);color:var(--del)}.lv.warning{background:var(--chgbg);color:var(--chg)}
+.lv.fatal{background:#b3202c;color:#fff}
+.what{overflow-wrap:anywhere;min-width:0}
+.what .msg{font-weight:600;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-wrap}
+.info .msg{font-weight:400}
+.open .msg{-webkit-line-clamp:none}
+.what .place{display:block;font:13.5px/1.5 Consolas,monospace;color:var(--dim);margin-top:.15rem}
+.when{text-align:right;color:var(--dim);font-size:.92rem;white-space:nowrap}
+.when b{display:block;color:var(--ink)}
+.more{padding:0 1.25rem 1rem 8.65rem}
+.more .facts{display:flex;flex-wrap:wrap;gap:.2rem 1.25rem;margin-bottom:.6rem;color:var(--dim);font-size:.92rem}
+.more .facts b{color:var(--ink);font-weight:600}
+.more pre{background:var(--side);border:1px solid var(--line);border-radius:8px;padding:.7rem .9rem;margin:0 0 .6rem;overflow:auto;max-height:22rem;font:13.5px/1.55 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#bar{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding-bottom:.75rem}
+.levels{display:flex;flex-wrap:wrap;gap:.35rem}
+.levels button{height:2.2rem;padding:0 .75rem;border-radius:6px;color:var(--dim)}
+.levels button:hover{background:var(--hover)}
+.levels [aria-pressed=true]{background:var(--pick);color:var(--ink);font-weight:600}
+.levels span{font-variant-numeric:tabular-nums;font-weight:400;margin-left:.35rem}
+.hint{margin:0;padding:.55rem 1.25rem;background:var(--side);border-bottom:1px solid var(--line);color:var(--dim);font-size:.92rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:baseline}
+.hint button{color:var(--key)}.hint button:hover{text-decoration:underline}
+
+dialog{width:min(27rem,92vw);max-height:85vh;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:rgb(8 15 32/.5)}
+dialog h2{font-size:1.15rem;margin:0;padding:1.1rem 1.25rem .3rem}
+dialog p{margin:0;padding:0 1.25rem;color:var(--dim)}
+dialog div{display:flex;justify-content:flex-end;gap:.6rem;padding:1.1rem 1.25rem}
+
+@media (max-width:56rem){
+  body{grid-template:auto auto 1fr/1fr}
+  #brand{grid-area:1/1;padding:.6rem .75rem;width:max-content;z-index:1}#brand span{display:none}
+  #top{grid-area:1/1;padding:.6rem .75rem .6rem 4rem}
+  nav{flex-direction:row;align-items:center;padding:0 .75rem .6rem;min-width:0;gap:1rem}
+  #menu{display:flex;gap:.25rem;overflow-x:auto;overflow-y:hidden}#menu button{width:auto;padding:.35rem .6rem;gap:.4rem}#menu h2{display:none}#menu .name{overflow:visible}
+  #lang{padding:0;gap:.6rem;white-space:nowrap}
+  main{margin:0;border-width:1px 0 0;border-radius:0}
+  .log>button{grid-template-columns:1fr auto;padding:.7rem 1rem}.log .what{grid-column:1/-1;grid-row:2}.more{padding:0 1rem 1rem}#head{padding-left:1rem;padding-right:1rem}
+}
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-all" viewBox="0 0 24 24"><path d="M5.500 3.500h9l4 4v13h-13zM14 3.500V8h4.500M8.500 12h7M8.500 16h4.500"/></symbol>
+  <symbol id="i-site" viewBox="0 0 24 24"><path d="M3.500 5h17v14h-17zM3.500 9h17M6.500 7h.01M9 7h.01"/></symbol>
+  <symbol id="i-service" viewBox="0 0 24 24"><path d="M4 5h16v5H4zM4 14h16v5H4zM7.500 7.500h.01M7.500 16.500h.01"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></symbol>
+</svg>
+<a id="brand" href="/"><img src="?icon=logo" alt=""><span>InitDev Log</span></a>
+<div id="top"><div id="search"><svg><use href="#i-find"/></svg><input id="find" type="search"></div></div>
+<nav>
+  <div id="menu"></div>
+  <div id="lang"><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
+</nav>
+<main>
+  <div id="head"><div id="title"></div><div id="bar"></div></div>
+  <div id="body"></div>
+</main>
+<dialog id="sure" aria-labelledby="sureTitle"><h2 id="sureTitle"></h2><p></p><div><button class="btn" id="no"></button><button class="btn main" id="yes"></button></div></dialog>
+<script nonce="{{nonce}}">
+const $ = id => document.getElementById(id)
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.flat().filter(k => k != null && k !== false)); return e }
+const icon = name => {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), u = document.createElementNS(ns, 'use')
+  u.setAttribute('href', '#i-' + name); s.append(u); return s
+}
+const button = (cls, text, act) => { const b = el('button', cls, text); b.onclick = act; return b }
+
+// ---------------------------------------------------------------- languages
+
+const words = {
+  en: {
+    hub: 'InitDev home page', all: 'All logs', sites: 'Sites', services: 'Services', find: 'Search messages, files and plugins',
+    every: 'All', bad: 'Errors', warn: 'Warnings', low: 'Notices', other: 'Other', lowHow: 'Notices and deprecated code',
+    fatal: 'Fatal', error: 'Error', warning: 'Warning', notice: 'Notice', deprecated: 'Deprecated', info: 'Info',
+    times: n => num(n) + ' times', first: 'First', last: 'Last', source: 'From', plugin: 'Plugin', theme: 'Theme', site: 'Site',
+    copy: 'Copy', copied: 'Copied', from: 'Only from now on', since: t => 'Showing messages since ' + t, whole: 'Show everything',
+    clear: 'Clear', clearAll: 'Clear all logs?', clearOne: n => 'Clear the log of ' + n + '?', clearAllHow: 'This empties the logs of every site and service.', clearSiteHow: 'This empties its own log and removes its messages from the PHP and Nginx logs. Other sites keep theirs.', clearHow: 'This empties the log file.', cancel: 'Cancel',
+    busy: n => 'Still running, so its output was kept: ' + n, failed: n => 'Could not be changed, another program may have it open: ' + n, loading: 'Loading...', none: 'Nothing logged', noneHow: 'New messages appear here by themselves.', clean: 'No new messages', cleanHow: 'Reload the page you are working on. What it logs appears here.', noMatch: 'Nothing matches', off: 'InitDev does not answer', offHow: 'Start it with dev start.',
+    cut: 'Only the last 1 MB of large logs is read.', more: 'Only the newest 200 messages of each log are listed.', about: 'This output has no times. The time of the file is shown.'
+  },
+  vi: {
+    hub: 'Trang chủ InitDev', all: 'Tất cả log', sites: 'Dự án', services: 'Dịch vụ', find: 'Tìm nội dung, file hoặc plugin',
+    every: 'Tất cả', bad: 'Lỗi', warn: 'Cảnh báo', low: 'Nhắc nhở', other: 'Khác', lowHow: 'Notice và code đã lỗi thời',
+    fatal: 'Fatal', error: 'Error', warning: 'Warning', notice: 'Notice', deprecated: 'Deprecated', info: 'Info',
+    times: n => num(n) + ' lần', first: 'Lần đầu', last: 'Gần nhất', source: 'Nguồn', plugin: 'Plugin', theme: 'Theme', site: 'Dự án',
+    copy: 'Copy', copied: 'Đã copy', from: 'Chỉ xem từ bây giờ', since: t => 'Đang xem log từ ' + t, whole: 'Xem tất cả',
+    clear: 'Dọn log', clearAll: 'Dọn toàn bộ log?', clearOne: n => 'Dọn log của ' + n + '?', clearAllHow: 'Log của mọi dự án và dịch vụ sẽ được làm trống.', clearSiteHow: 'File log riêng được làm trống, các dòng của dự án này trong log PHP và Nginx cũng được xóa. Log của dự án khác giữ nguyên.', clearHow: 'File log sẽ được làm trống.', cancel: 'Hủy',
+    busy: n => 'App đang chạy nên giữ lại log: ' + n, failed: n => 'Không sửa được, có thể chương trình khác đang mở: ' + n, loading: 'Đang tải...', none: 'Chưa có log nào', noneHow: 'Log mới sẽ tự hiện ở đây.', clean: 'Chưa có log mới', cleanHow: 'Tải lại trang bạn đang làm. Nếu có lỗi, lỗi sẽ hiện ở đây.', noMatch: 'Không có kết quả khớp', off: 'InitDev không phản hồi', offHow: 'Khởi động bằng dev start.',
+    cut: 'Với file log lớn, chỉ đọc 1 MB cuối.', more: 'Chỉ hiện 200 mục mới nhất của mỗi log.', about: 'Log này không ghi giờ, nên dùng giờ của file.'
+  }
+}
+// The language chosen here, otherwise the first one of the browser that this page knows
+let lang = (navigator.languages || [navigator.language]).map(l => l.slice(0, 2).toLowerCase()).find(l => words[l]) || 'en'
+const store = { get: k => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} } }
+if (words[store.get('lang')]) lang = store.get('lang')
+const t = k => words[lang][k]
+const locale = () => (navigator.languages || []).find(l => l.toLowerCase().startsWith(lang)) || lang
+const num = n => Number(n).toLocaleString(locale())
+const clock = sec => { const d = new Date(sec * 1000), h = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }); return d.toDateString() === new Date().toDateString() ? h : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) + ', ' + h }
+
+// ---------------------------------------------------------------- server
+
+async function ask(what, data = {}) {
+  let r
+  try { r = await fetch('?', { method: 'POST', headers: { 'X-InitDev': '1' }, body: new URLSearchParams({ do: what, offset: -new Date().getTimezoneOffset(), ...data }) }) } catch (e) { throw new Error('off') }
+  if (!r.ok) throw new Error('off')
+  return r.json()
+}
+
+// ---------------------------------------------------------------- drawing
+
+let data = null, state = '', at = {}, level = 'every', since = null, note1 = ''
+const open = new Set()
+const groups = { every: () => true, bad: g => g.level === 'fatal' || g.level === 'error', warn: g => g.level === 'warning', low: g => g.level === 'notice' || g.level === 'deprecated', other: g => g.level === 'info' }
+const go = (...p) => { location.hash = '#/' + p.map(encodeURIComponent).join('/') }
+const words1 = () => $('find').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+const matches = g => { const s = [g.title, g.file, g.trace, g.site, g.label, g.part && g.part[1]].join(' ').toLowerCase(); return words1().every(w => s.includes(w)) }
+const note = (title, line) => el('div', 'note', Object.assign(el('img'), { src: '?icon=logo', alt: '' }), el('h2', '', title), line && el('p', '', line))
+// What services say while they work is not a problem, so "All logs" leaves it out
+const wanted = g => at.site ? g.site === at.site : at.service ? g.src === at.service : g.site != null || g.level !== 'info' || g.src.startsWith('php-')
+const label = () => at.site || (at.service && data && data.services[at.service]) || at.service || t('all')
+
+function menu() {
+  const key = document.activeElement?.dataset?.key
+  const item = (id, name, pic, on, act, list) => {
+    const bad = list.filter(groups.bad).length, b = button('', '', act)
+    b.append(icon(pic), el('span', 'name', name), bad ? el('span', 'num bad', num(bad)) : ''); b.dataset.key = id
+    if (bad) b.title = t('bad') + ': ' + num(bad)
+    if (on) b.setAttribute('aria-current', 'page'); return b
+  }
+  const l = data ? data.list : [], sites = data ? data.sites : [], services = data ? Object.entries(data.services) : []
+  $('menu').replaceChildren(item('all', t('all'), 'all', !at.site && !at.service, () => go(), l),
+    ...(sites.length ? [el('h2', '', t('sites')), ...sites.map(s => item('s:' + s.name, s.name, 'site', at.site === s.name, () => go('site', s.name), l.filter(g => g.site === s.name)))] : []),
+    ...(services.length ? [el('h2', '', t('services')), ...services.map(([id, name]) => item('v:' + id, name, 'service', at.service === id, () => go('service', id), l.filter(g => g.src === id && g.site == null)))] : []))
+  if (key) [...document.querySelectorAll('#menu [data-key]')].find(b => b.dataset.key === key)?.focus()
+}
+function asText(g) {
+  return [t(g.level) + ': ' + g.title, g.file && g.file + ':' + g.line, g.trace && '\n' + g.trace].filter(Boolean).join('\n')
+}
+async function copy(e, text) {
+  // Browsers offer the clipboard on https:// and localhost only
+  try { await navigator.clipboard.writeText(text) } catch (x) { const a = Object.assign(el('textarea'), { value: text }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove() }
+  e.target.textContent = t('copied'); e.target.focus()
+}
+function entry(g) {
+  const on = open.has(g.key), fact = (k, v) => el('span', '', t(k) + ' ', el('b', '', v))
+  const where = [g.short && g.short + ':' + g.line].filter(Boolean)
+  const tag = at.site ? (g.part ? g.part[1] : g.label) : g.site || g.label
+  const head = button('', '', () => { on ? open.delete(g.key) : open.add(g.key); render(); [...document.querySelectorAll('.log>button')].find(b => b.dataset.key === g.key)?.focus() })
+  head.dataset.key = g.key; head.setAttribute('aria-expanded', on)
+  const time = el('b', '', (g.dated ? '' : '~') + clock(g.last)); if (!g.dated) time.title = t('about')
+  head.append(el('span', 'lv ' + g.level, t(g.level)), el('span', 'what', el('span', 'msg', g.title || g.trace.split('\n')[0]), where.length ? el('span', 'place', where) : ''), el('span', 'when', time, g.count > 1 ? t('times')(g.count) : '', g.count > 1 ? el('br') : '', tag))
+  return el('div', 'log ' + g.level + (on ? ' open' : ''), head, on && el('div', 'more',
+    el('div', 'facts', g.site && fact('site', g.site), fact('source', g.label), g.part && fact(g.part[0], g.part[1]), g.count > 1 && fact('first', clock(g.first)), g.count > 1 && fact('last', clock(g.last))),
+    g.trace && el('pre', '', g.trace), button('btn', t('copy'), e => copy(e, asText(g)))))
+}
+function render() {
+  document.title = (at.site || at.service ? label() + ' - ' : '') + 'InitDev Log'
+  $('title').replaceChildren(el('h1', '', label()))
+  if (!data) return
+  const all = data.list.filter(wanted).filter(matches), list = all.filter(groups[level])
+  $('bar').replaceChildren(el('div', 'levels', Object.keys(groups).map(k => {
+    const b = button('', t(k), () => { level = k; render() }); b.append(el('span', '', num(all.filter(groups[k]).length))); b.setAttribute('aria-pressed', level === k); if (k === 'low') b.title = t('lowHow'); return b
+  })), el('span', 'gap'), button('btn main', t('from'), fromNow), button('btn', t('clear'), askClear))
+  const b = $('body'), stay = b.scrollTop
+  b.replaceChildren(...[since && el('p', 'hint', t('since')(clock(since)), button('', t('whole'), () => { since = null; try { sessionStorage.removeItem('since') } catch (e) {} load(true) })), note1 && el('p', 'hint', note1),
+    ...list.map(entry), !list.length && (words1().length || data.list.filter(wanted).length ? note(t('noMatch')) : since ? note(t('clean'), t('cleanHow')) : note(t('none'), t('noneHow'))),
+    list.length > 0 && (data.cut || data.more) && el('p', 'hint', data.cut ? t('cut') : '', data.more ? t('more') : '')].filter(Boolean))
+  b.scrollTop = stay
+}
+
+// ---------------------------------------------------------------- loading
+
+let turn = 0
+async function load(fresh) {
+  const me = ++turn
+  if (fresh) state = ''
+  try {
+    const d = await ask('logs', { state, since: since || '' })
+    if (me !== turn) return
+    state = d.state
+    // Do not take a selection away from someone who is copying a line
+    if (!d.same) { data = d; menu(); if (!String(getSelection()) || fresh) render(); else state = '' }
+  } catch (e) { if (me === turn) { state = ''; $('body').replaceChildren(note(t('off'), t('offHow'))) } }
+}
+// Asks every 2 seconds whether a log has changed, and only while this page is visible
+let timer = null
+function schedule() { clearInterval(timer); timer = document.hidden ? null : setInterval(load, 2000, false) }
+document.addEventListener('visibilitychange', () => { schedule(); if (!document.hidden) load() })
+
+function fromNow() { since = Math.floor(Date.now() / 1000) + 1; try { sessionStorage.setItem('since', since) } catch (e) {} level = 'every'; note1 = ''; load(true) }
+function askClear() {
+  $('sureTitle').textContent = at.site || at.service ? t('clearOne')(label()) : t('clearAll')
+  $('sure').querySelector('p').textContent = at.site ? t('clearSiteHow') : at.service ? t('clearHow') : t('clearAllHow')
+  $('no').textContent = t('cancel'); $('yes').textContent = t('clear'); $('sure').showModal()
+}
+$('no').onclick = () => $('sure').close()
+$('sure').onclick = e => { if (e.target === $('sure')) $('sure').close() }
+$('yes').onclick = async () => {
+  $('sure').close()
+  try { const r = await ask('clear', { target: at.site || at.service || '' }); note1 = [r.busy.length && t('busy')(r.busy.join(', ')), r.failed.length && t('failed')(r.failed.join(', '))].filter(Boolean).join('. ') } catch (e) {}
+  load(true)
+}
+
+// #/   #/site/shop   #/service/nginx
+function route() {
+  const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
+  at = { site: p[0] === 'site' ? p[1] : null, service: p[0] === 'service' ? p[1] : null }
+  note1 = ''; $('body').scrollTop = 0; menu(); render()
+}
+function translate() {
+  document.documentElement.lang = lang
+  $('find').placeholder = t('find'); $('find').setAttribute('aria-label', t('find')); $('brand').title = t('hub')
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
+}
+document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; store.set('lang', lang); translate(); menu(); render() } })
+$('find').oninput = render
+addEventListener('keydown', e => { if (e.key === '/' && !e.ctrlKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); $('find').focus() } })
+addEventListener('hashchange', route)
+// The logo leads to the InitDev home page: http://localhost, or initdev.test from a .test name
+if (location.hostname.endsWith('.test')) $('brand').href = location.protocol + '//initdev.test' + (location.port ? ':' + location.port : '') + '/'
+try { since = Number(sessionStorage.getItem('since')) || null } catch (e) {}
+translate(); $('body').replaceChildren(note(t('loading'))); route(); load(); schedule()
+</script>
+</body>
+</html>
