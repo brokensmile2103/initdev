@@ -237,3 +237,68 @@ function slow_list($db = null) {
     usort($out, function ($a, $b) { return $b['total'] <=> $a['total']; });
     return ['list' => array_slice($out, 0, 200), 'capped' => count($list) === $max];
 }
+
+// ---------------------------------------------------------------- check: things that make a site slow or break later
+
+// Only reads. Returns a list of ['id' => ..., 'level' => warn|info, ...] and the checks that took too long.
+function check($db) {
+    $m = reader($db);
+    $m->query('SET SESSION max_statement_time = 5');
+    $list = [];
+    $skipped = [];
+    $one = function ($id, $f) use (&$skipped) {
+        try { $f(); } catch (mysqli_sql_exception $e) { if (!in_array($e->getCode(), [1969, 1317], true)) { throw $e; } $skipped[] = $id; }
+    };
+    $tables = [];
+    foreach (rows($m, "SELECT table_name AS name, engine, table_collation AS coll FROM information_schema.tables WHERE table_schema = ? AND table_type = 'BASE TABLE' ORDER BY table_name", [$db]) as $r) { $tables[$r['name']] = $r; }
+    $st = structure($db);
+    $has = function ($t, $cols) use ($tables, $st) { return isset($tables[$t], $st[$t]) && !array_diff($cols, array_keys($st[$t]['columns'])); };
+
+    foreach (array_keys($tables) as $t) {
+        if (substr($t, -7) !== 'options' || !$has($t, ['option_name', 'option_value', 'autoload'])) { continue; }
+        $q = qi($t);
+        $one('autoload', function () use ($m, $q, $t, &$list) {
+            // WordPress 6.6 added on, auto and auto-on to the old yes
+            $on = "autoload IN ('yes', 'on', 'auto', 'auto-on')";
+            $r = $m->query("SELECT COUNT(*), COALESCE(SUM(LENGTH(option_value)), 0) FROM $q WHERE $on")->fetch_row();
+            $top = rows($m, "SELECT option_name AS name, LENGTH(option_value) AS size FROM $q WHERE $on ORDER BY LENGTH(option_value) DESC LIMIT 5");
+            // The limit that Site Health of WordPress uses
+            $list[] = ['id' => 'autoload', 'level' => $r[1] >= 800000 ? 'warn' : 'info', 'table' => $t, 'count' => (int) $r[0], 'size' => (int) $r[1], 'items' => array_map(function ($x) { return ['name' => $x['name'], 'size' => (int) $x['size']]; }, $top)];
+        });
+        $one('transients', function () use ($m, $q, $t, &$list) {
+            $n = (int) $m->query("SELECT COUNT(*) FROM $q WHERE (option_name LIKE '\\_transient\\_timeout\\_%' OR option_name LIKE '\\_site\\_transient\\_timeout\\_%') AND CAST(option_value AS UNSIGNED) < UNIX_TIMESTAMP()")->fetch_row()[0];
+            if ($n) { $list[] = ['id' => 'transients', 'level' => $n >= 1000 ? 'warn' : 'info', 'table' => $t, 'count' => $n]; }
+        });
+        $p = substr($t, 0, -7);
+        foreach (['post' => ['posts', 'ID'], 'term' => ['terms', 'term_id'], 'user' => ['users', 'ID'], 'comment' => ['comments', 'comment_ID']] as $k => $o) {
+            $meta = "$p{$k}meta";
+            $owner = $p . $o[0];
+            if (!$has($meta, ["{$k}_id", 'meta_key']) || !$has($owner, [$o[1]])) { continue; }
+            $one('orphans', function () use ($m, $meta, $owner, $k, $o, &$list) {
+                $n = (int) $m->query('SELECT COUNT(*) FROM ' . qi($meta) . ' a LEFT JOIN ' . qi($owner) . ' b ON b.' . qi($o[1]) . ' = a.' . qi("{$k}_id") . ' WHERE b.' . qi($o[1]) . ' IS NULL')->fetch_row()[0];
+                if ($n) { $list[] = ['id' => 'orphans', 'level' => $n >= 1000 ? 'warn' : 'info', 'table' => $meta, 'owner' => $owner, 'count' => $n]; }
+            });
+        }
+    }
+    $names = function ($f) use ($tables) { return array_values(array_map('strval', array_keys(array_filter($tables, $f)))); };
+    $add = function ($id, $level, $l) use (&$list) { if ($l) { $list[] = ['id' => $id, 'level' => $level, 'items' => array_map(function ($n) { return ['name' => $n]; }, $l)]; } };
+    $add('primary', 'warn', $names(function ($t) use ($st) { return empty($st[$t['name']]['primary']); }));
+    $add('myisam', 'warn', $names(function ($t) { return strcasecmp((string) $t['engine'], 'MyISAM') === 0; }));
+    $add('utf8', 'warn', $names(function ($t) { return (bool) preg_match('~^utf8(mb3)?_~', (string) $t['coll']); }));
+    // An index is not needed when another one starts with the same columns
+    $twice = [];
+    foreach ($tables as $t => $x) {
+        $ix = isset($st[$t]) ? $st[$t]['indexes'] : [];
+        foreach ($ix as $a => $da) {
+            if (strpos($da, 'INDEX (') !== 0) { continue; }
+            foreach ($ix as $b => $dbx) {
+                if ($a === $b || !preg_match('~^(PRIMARY|UNIQUE|INDEX) \((.*)\)$~', $dbx, $y)) { continue; }
+                $x1 = substr($da, 7, -1);
+                if ($y[2] === $x1 ? ($y[1] !== 'INDEX' || strcmp($a, $b) > 0) : strpos($y[2], "$x1, ") === 0) { $twice[] = "$t.$a ($x1), $b ($y[2])"; break; }
+            }
+        }
+    }
+    $add('indexes', 'info', $twice);
+    usort($list, function ($a, $b) { return ($a['level'] === 'warn' ? 0 : 1) - ($b['level'] === 'warn' ? 0 : 1); });
+    return ['list' => $list, 'skipped' => array_values(array_unique($skipped)), 'tables' => count($tables)];
+}

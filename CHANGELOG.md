@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.5.0 - 2026-12-31
+
+### Added
+
+- The home page `http://initdev.test` lists your sites, with links to the site, WordPress admin, database and logs. Add a site (WordPress, Laravel, PHP or an app on a port), change its PHP version, remove it or refresh the list without leaving the browser.
+- Keyboard shortcuts with `Alt` on the home, mail, database and log pages. They stay clear of the shortcuts of Chrome, Edge and Firefox. `Alt+/` shows the list.
+- Log page: number of messages next to the number of errors for every site and service, hide messages you know, open the file at the right line in VS Code, Cursor, Windsurf or PhpStorm
+- Database page: check a database for large autoloaded options, expired transients, orphaned metadata, tables without a primary key, MyISAM, old `utf8` and indexes that are not needed. Export rows and query results as CSV, view a whole row, and pick recent queries.
+- `dev db check <name>`: the same check in PowerShell, also with `--json`
+- Mail page: download a message as `.eml`, copy its HTML, and a note when Gmail would cut it off
+
+### Changed
+
+- The links between the pages use `http://localhost` when the `.test` names are not in the hosts file yet
+
+### Fixed
+
+- The log page listed PHP versions that no site uses any more
+
 ## 1.4.0 - 2026-12-26
 
 After updating, run `dev sync` once to add `log.test` to the hosts file.

@@ -40,7 +40,7 @@ nav{display:flex;flex-direction:column;min-height:0;padding:.25rem .75rem .75rem
 #folders .num{color:var(--dim);font-size:.87rem;font-weight:400;font-variant-numeric:tabular-nums}
 #folders .num.hot{color:var(--key);font-weight:600}
 #folders h2{font-size:.87rem;font-weight:600;color:var(--dim);margin:1rem .75rem .3rem}
-#lang{display:flex;gap:1rem;padding:.6rem .75rem 0}
+#lang{display:flex;gap:.85rem;white-space:nowrap;padding:.6rem .75rem 0}
 #lang button{color:var(--dim);font-size:.87rem;padding:.15rem 0}
 #lang [aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:.3em}
 
@@ -92,7 +92,9 @@ dd{margin:0;overflow-wrap:anywhere}
 #tabs{display:flex;gap:1.35rem;margin-top:.6rem}
 #tabs button{padding:.45rem 0;color:var(--dim);border-bottom:2px solid transparent}
 #tabs [data-tab][aria-pressed=true]{color:var(--ink);border-color:var(--key);font-weight:600}
-#phone{display:flex;align-items:center;gap:.4rem;margin-left:auto}
+#phone{display:flex;align-items:center;gap:.4rem}
+#tabs{align-items:center}#tabs .act{padding:.3rem .5rem;border:0;font-size:.93rem;text-decoration:none}
+#long{margin:.7rem 0 0;padding:.45rem .75rem;border-radius:8px;background:var(--pick)}
 #phone[aria-pressed=true]{color:var(--key)}
 #paper{flex:1;min-height:0;display:flex;justify-content:center;background:#fff}
 #paper.phone{background:var(--side);padding-top:1rem}
@@ -117,7 +119,8 @@ pre{flex:1;margin:0;padding:1.2rem 1.5rem;overflow:auto;white-space:pre-wrap;ove
   #mail header{padding:.9rem 1rem 0}pre{padding:1rem}
   #list li{padding-left:.75rem;gap:.35rem}
 }
-</style>
+#subject:focus{outline:0}
+/*keys.css*/</style>
 </head>
 <body>
 <svg hidden>
@@ -142,7 +145,7 @@ pre{flex:1;margin:0;padding:1.2rem 1.5rem;overflow:auto;white-space:pre-wrap;ove
 </div>
 <nav>
   <div id="folders"></div>
-  <div id="lang"><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
+  <div id="lang"><button data-keys></button><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
 </nav>
 <main>
   <div id="box">
@@ -170,8 +173,10 @@ pre{flex:1;margin:0;padding:1.2rem 1.5rem;overflow:auto;white-space:pre-wrap;ove
       <h1 id="subject" tabindex="-1"></h1>
       <dl id="heads"></dl>
       <div id="files"></div>
+      <p id="long" hidden></p>
       <div id="tabs">
         <button data-tab="html">HTML</button><button data-tab="text" data-t="text"></button><button data-tab="raw" data-t="raw"></button>
+        <span class="gap"></span><button class="act" id="copyHtml" data-t="copyHtml"></button><a class="act" id="eml" data-t="eml"></a>
         <button id="phone" aria-pressed="false"><svg><use href="#i-phone"/></svg><span data-t="phone"></span></button>
       </div>
     </header>
@@ -181,6 +186,7 @@ pre{flex:1;margin:0;padding:1.2rem 1.5rem;overflow:auto;white-space:pre-wrap;ove
   </div>
 </main>
 <script nonce="{{nonce}}">
+/*keys.js*/
 const $ = id => document.getElementById(id)
 const all = q => [...document.querySelectorAll(q)]
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e }
@@ -193,7 +199,7 @@ const icon = name => {
 
 const words = {
   en: {
-    hub: 'InitDev home page', all: 'All mail', unread: 'Unread', read: 'Read', star: 'Starred', files: 'With attachments', sites: 'Sites',
+    hub: 'InitDev home page', keys: 'Shortcuts', kNext: 'Next message', kPrev: 'Previous message', kUnread: 'Next unread message', kRead: 'Mark as read or unread', kStar: 'Star', kDel: 'Delete', kAll: 'Select all', kPhone: 'Phone width', kBack: 'Back to the list', eml: 'Download .eml', copyHtml: 'Copy HTML', copied: 'Copied', long: n => 'The HTML is ' + n + '. Gmail cuts off messages larger than about 102 KB.', all: 'All mail', unread: 'Unread', read: 'Read', star: 'Starred', files: 'With attachments', sites: 'Sites',
     find: 'Search recipient, subject or text', selectAll: 'Select all', markRead: 'Mark as read', markUnread: 'Mark as unread', del: 'Delete',
     back: 'Back', addStar: 'Star', noStar: 'Remove star', newer: 'Newer', older: 'Older', text: 'Text', raw: 'Source', phone: 'Phone width', select: 'Select',
     count: n => n === 1 ? '1 message' : n + ' messages', picked: n => n + ' selected', sure: n => n === 1 ? 'Delete this message?' : 'Delete ' + n + ' messages?',
@@ -207,7 +213,7 @@ const words = {
     From: 'From', To: 'To', Cc: 'Cc', Bcc: 'Bcc', 'Reply-To': 'Reply to', Received: 'Received'
   },
   vi: {
-    hub: 'Trang chủ InitDev', all: 'Tất cả', unread: 'Chưa đọc', read: 'Đã đọc', star: 'Gắn sao', files: 'Có tệp đính kèm', sites: 'Site',
+    hub: 'Trang chủ InitDev', keys: 'Phím tắt', kNext: 'Thư tiếp theo', kPrev: 'Thư trước đó', kUnread: 'Thư chưa đọc tiếp theo', kRead: 'Đánh dấu đã đọc hoặc chưa đọc', kStar: 'Gắn sao', kDel: 'Xóa', kAll: 'Chọn tất cả', kPhone: 'Khổ điện thoại', kBack: 'Về danh sách', eml: 'Tải file .eml', copyHtml: 'Copy HTML', copied: 'Đã copy', long: n => 'Phần HTML nặng ' + n + '. Gmail sẽ cắt bớt thư lớn hơn khoảng 102 KB.', all: 'Tất cả', unread: 'Chưa đọc', read: 'Đã đọc', star: 'Gắn sao', files: 'Có tệp đính kèm', sites: 'Site',
     find: 'Tìm theo người nhận, tiêu đề hoặc nội dung', selectAll: 'Chọn tất cả', markRead: 'Đánh dấu đã đọc', markUnread: 'Đánh dấu chưa đọc', del: 'Xóa',
     back: 'Quay lại', addStar: 'Gắn sao', noStar: 'Bỏ sao', newer: 'Thư mới hơn', older: 'Thư cũ hơn', text: 'Văn bản', raw: 'Mã nguồn', phone: 'Khổ điện thoại', select: 'Chọn',
     count: n => n + ' thư', picked: n => 'Đã chọn ' + n, sure: n => n === 1 ? 'Xóa thư này?' : 'Xóa ' + n + ' thư?',
@@ -237,7 +243,7 @@ function translate() {
     else { e.textContent = s; if (e.parentElement.classList.contains('act')) { e.parentElement.setAttribute('aria-label', s); e.parentElement.title = s } }
   })
   $('html').title = t('message')
-  $('brand').title = t('hub')
+  $('brand').title = t('hub'); document.querySelector('[data-keys]').textContent = t('keys')
   all('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
   bell()
 }
@@ -431,6 +437,7 @@ async function open(id) {
   heads()
   $('files').replaceChildren(...m.files.map(f => { const a = el('a', '', icon('files'), f.name + ' (' + size(f.size) + ')'); a.href = '?file=' + id + '&n=' + f.n; a.download = f.name; return a }))
   $('files').hidden = !m.files.length
+  $('long').hidden = m.size < 102 * 1024; $('long').textContent = t('long')(size(m.size)); $('eml').href = '?eml=' + id; $('copyHtml').hidden = !m.html; $('copyHtml').textContent = t('copyHtml')
   frame(m.html ? '?html=' + id : '')
   // Links in plain text become clickable
   $('text').replaceChildren(...m.text.split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'])/).map((s, i) => {
@@ -480,8 +487,38 @@ $('older').onclick = () => go(folder, near(1))
 $('mStar').onclick = () => act(mails.find(m => m.id === current).star ? 'unstar' : 'star', [current])
 $('mUnread').onclick = () => { const id = current; go(folder); act('unread', [id]) }
 $('mDel').onclick = () => { const id = current, next = near(1) || near(-1); go(folder, next); act('delete', [id]) }
+$('copyHtml').onclick = async e => {
+  const s = await (await fetch('?source=' + current)).text(), b = e.target
+  try { await navigator.clipboard.writeText(s) } catch (x) { const a = Object.assign(el('textarea'), { value: s }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove() }
+  b.textContent = t('copied')
+}
 $('phone').onclick = () => { const on = $('paper').classList.toggle('phone'); $('phone').setAttribute('aria-pressed', on) }
+// In the list, Alt+J and Alt+K move from row to row. In a message, they open the next one.
+function step(by) {
+  if (current) { const id = near(by); if (id) go(folder, id); return }
+  const l = all('.row'); if (!l.length) return
+  const i = l.indexOf(document.activeElement); l[i < 0 ? (by > 0 ? 0 : l.length - 1) : Math.min(l.length - 1, Math.max(0, i + by))].focus()
+}
+// What a shortcut works on: the open message, the ticked ones, or the row with the focus
+function target() {
+  if (current) return [current]
+  if (picked.size) return [...picked]
+  const k = document.activeElement?.dataset?.key || ''; return /^[mcs]:/.test(k) ? [k.slice(2)] : []
+}
+const tabStep = by => () => { if (!current) return; const l = all('[data-tab]').filter(b => !b.hidden), i = l.findIndex(b => b.getAttribute('aria-pressed') === 'true'); l[(i + by + l.length) % l.length].click() }
+keys({
+  KeyJ: [() => t('kNext'), () => step(1)], KeyK: [() => t('kPrev'), () => step(-1)],
+  KeyN: [() => t('kUnread'), () => { const l = mails.filter(inFolder(folder)).filter(m => !m.seen && m.id !== current); if (l.length) go(folder, l[0].id) }],
+  KeyU: [() => t('kRead'), () => { const ids = target(), m = mails.filter(m => ids.includes(m.id)); if (!m.length) return; if (current) $('mUnread').click(); else act(m.some(x => !x.seen) ? 'read' : 'unread', ids) }],
+  KeyI: [() => t('kStar'), () => { const ids = target(), m = mails.filter(m => ids.includes(m.id)); if (m.length) act(m.every(x => x.star) ? 'unstar' : 'star', ids) }],
+  KeyX: [() => t('kDel'), () => { if (current) return $('mDel').click(); const ids = target(); if (!ids.length || !confirm(t('sure')(ids.length))) return; picked.clear(); act('delete', ids) }],
+  KeyA: [() => t('kAll'), () => { if (!current && rows().length) $('all').click() }],
+  KeyM: [() => t('kPhone'), () => { if (current && !$('phone').hidden) $('phone').click() }],
+  KeyO: [() => t('kBack'), () => { if (current) go(folder) }],
+  Comma: ['left', tabStep(-1)], Period: ['right', tabStep(1)]
+}, () => lang)
 addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]')) return
   if (e.ctrlKey || e.metaKey || e.altKey) return
   if (e.key === '/' && document.activeElement !== $('find')) { e.preventDefault(); $('find').focus() }
   else if (e.key === 'Escape' && current) go(folder)
@@ -497,8 +534,7 @@ function route() {
   draw()
 }
 addEventListener('hashchange', route)
-// The logo leads to the InitDev home page: http://localhost, or initdev.test from a .test name
-if (location.hostname.endsWith('.test')) $('brand').href = location.protocol + '//initdev.test' + (location.port ? ':' + location.port : '') + '/'
+$('brand').href = pageUrl('initdev')
 
 // Looks for new mail every 3 seconds, and only when someone can see the result:
 //   page visible                          a plain timer

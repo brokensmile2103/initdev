@@ -38,7 +38,7 @@ nav{display:flex;flex-direction:column;min-height:0;padding:.25rem .75rem .75rem
 #menu .num{color:var(--dim);font-size:.87rem;font-weight:400}
 #menu .rec{color:var(--del);font-weight:600}
 #menu h2{font-size:.87rem;font-weight:600;color:var(--dim);margin:1rem .75rem .3rem}
-#lang{display:flex;gap:1rem;padding:.6rem .75rem 0}
+#lang{display:flex;gap:.85rem;white-space:nowrap;padding:.6rem .75rem 0}
 #lang button{color:var(--dim);font-size:.87rem;padding:.15rem 0}
 #lang [aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:.3em}
 
@@ -103,6 +103,9 @@ td .open:hover{text-decoration:underline}
 .slow .meta{display:flex;flex-wrap:wrap;gap:.2rem 1.25rem;color:var(--dim);font-size:.92rem;margin-bottom:.4rem}
 .slow .meta b{color:var(--ink)}
 .sql{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13.5px/1.55 Consolas,monospace;max-height:9.3em;overflow-y:auto}
+.why{margin:.25rem 0 0 1.8rem;color:var(--dim);max-width:46rem}.chg .top{width:auto;margin:.4rem 0 0 1.8rem}.chg .top td{padding:.2rem 1.5rem .2rem 0;border:0;overflow-wrap:anywhere}
+.data .row{color:var(--dim)}.data .row:hover,.data .row:focus{color:var(--key)}#full pre b{display:block;margin-top:.5rem;color:var(--dim);font-weight:400}#full pre .null{font-style:italic;color:var(--dim)}
+.tools select{max-width:18rem}
 .slow .btn{margin-top:.5rem;height:1.9rem}
 #sql{display:block;width:calc(100% - 2.5rem);margin:1rem 1.25rem 0;min-height:7rem;resize:vertical;padding:.7rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:14px/1.55 Consolas,monospace;flex:none}
 .block{padding:0 1.25rem 1rem}
@@ -125,7 +128,7 @@ dialog pre{margin:0;padding:1rem;overflow:auto;white-space:pre-wrap;overflow-wra
   main{margin:0;border-width:1px 0 0;border-radius:0}
   .wide,.share{display:none}.chg li{grid-template-columns:1.2rem 1fr}.chg li div{grid-column:2}
 }
-</style>
+/*keys.css*/</style>
 </head>
 <body>
 <svg hidden>
@@ -142,7 +145,7 @@ dialog pre{margin:0;padding:1rem;overflow:auto;white-space:pre-wrap;overflow-wra
 </div>
 <nav>
   <div id="menu"></div>
-  <div id="lang"><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
+  <div id="lang"><button data-keys></button><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
 </nav>
 <main>
   <div id="head"><div id="title"></div><div id="tabs"></div></div>
@@ -150,6 +153,7 @@ dialog pre{margin:0;padding:1rem;overflow:auto;white-space:pre-wrap;overflow-wra
 </main>
 <dialog id="full"><div><b></b><button class="btn" id="copy"></button><button class="btn" id="shut"></button></div><pre tabindex="0"></pre></dialog>
 <script nonce="{{nonce}}">
+/*keys.js*/
 const $ = id => document.getElementById(id)
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.flat().filter(k => k != null && k !== false)); return e }
 const icon = name => {
@@ -162,6 +166,17 @@ const button = (cls, text, act, off) => { const b = el('button', cls, text); b.o
 
 const words = {
   en: {
+    keys_: 'Shortcuts', check: 'Check', csv: 'Export CSV', csvHow: 'Up to 100,000 rows, with the current filter', row: 'Show the whole row', recent: 'Recent queries', saved: 'Saved', nothing: 'Nothing to report', nothingHow: n => 'All ' + words.en.nTables(n) + ' look fine.', skipped: 'Some checks took longer than 5 seconds and were skipped.',
+    kMark: 'Set a mark', kNext: 'Next row', kPrev: 'Previous row', kPageL: 'Previous page', kPageR: 'Next page', kSlow: 'Start or stop recording slow queries', kLoad: 'Load again',
+    c: {
+      autoload: x => [num(x.count) + ' options load on every request: ' + size(x.size), 'WordPress reads all of ' + x.table + ' that is set to autoload on every page view and advises to stay below 800 KB. The largest ones:'],
+      transients: x => [num(x.count) + ' expired transients', 'Old cache entries in ' + x.table + ' that nobody has cleaned up. Delete them in the site folder with:', 'wp transient delete --expired'],
+      orphans: x => [num(x.count) + ' orphaned rows in ' + x.table, 'They belong to entries that no longer exist in ' + x.owner + '. Often a plugin deleted posts without their metadata.'],
+      primary: () => ['Tables without a primary key', 'Finding, changing and replicating single rows is slow or impossible there.'],
+      myisam: () => ['MyISAM tables', 'Every write locks the whole table, and there are no transactions. InnoDB is the better choice.'],
+      utf8: () => ['Tables in the old utf8', 'It stores at most 3 bytes per character, so emoji fail or are cut off. Use utf8mb4.'],
+      indexes: () => ['Indexes that are not needed', 'Another index starts with the same columns. They only cost space and time when writing.']
+    },
     hub: 'InitDev home page', home: 'All databases', slow: 'Slow queries', dbs: 'Databases', find: 'Filter databases and tables', safe: 'Read only: this page cannot change data',
     tables: 'Tables', changes: 'Changes', query: 'Query', data: 'Rows', structure: 'Structure', db: 'Database', table: 'Table', usedBy: 'Used by', nobody: 'No site', rows: 'Rows', size: 'Size', dataSize: 'Data', indexSize: 'Indexes', engine: 'Engine', share: 'Share', view: 'view', count: 'Tables',
     nTables: n => n === 1 ? '1 table' : num(n) + ' tables', nRows: n => n === 1 ? '1 row' : num(n) + ' rows', about: 'Estimate: counting took too long', loading: 'Loading...',
@@ -176,6 +191,17 @@ const words = {
     times: n => n === 1 ? 'once' : num(n) + ' times', total: 'total', slowest: 'slowest', examined: (a, b) => 'read ' + num(a) + ' rows, returned ' + num(b), explain: 'Explain', capped: 'Only the newest 20,000 records were read.', today: 'today'
   },
   vi: {
+    keys_: 'Phím tắt', check: 'Kiểm tra', csv: 'Xuất CSV', csvHow: 'Tối đa 100.000 dòng, theo bộ lọc hiện tại', row: 'Xem cả dòng', recent: 'Query gần đây', saved: 'Đã lưu', nothing: 'Không có gì cần lưu ý', nothingHow: n => 'Đã kiểm tra ' + words.vi.nTables(n) + ', tất cả đều ổn.', skipped: 'Một vài mục kiểm tra lâu hơn 5 giây nên đã bỏ qua.',
+    kMark: 'Ghi mốc', kNext: 'Dòng tiếp theo', kPrev: 'Dòng trước đó', kPageL: 'Trang trước', kPageR: 'Trang sau', kSlow: 'Bật hoặc dừng ghi query chậm', kLoad: 'Tải lại',
+    c: {
+      autoload: x => [num(x.count) + ' option được nạp ở mọi request: ' + size(x.size), 'Mỗi lượt xem trang, WordPress đọc hết những option bật autoload trong ' + x.table + ' và khuyên giữ dưới 800 KB. Các option lớn nhất:'],
+      transients: x => [num(x.count) + ' transient đã hết hạn', 'Cache cũ trong ' + x.table + ' chưa được dọn. Mở thư mục dự án rồi xóa bằng lệnh:', 'wp transient delete --expired'],
+      orphans: x => [num(x.count) + ' dòng mồ côi trong ' + x.table, 'Chúng thuộc về những mục không còn trong ' + x.owner + '. Thường do plugin xóa bài viết mà không xóa metadata đi kèm.'],
+      primary: () => ['Bảng không có khóa chính', 'Tìm, sửa và đồng bộ từng dòng ở các bảng này rất chậm hoặc không làm được.'],
+      myisam: () => ['Bảng dùng MyISAM', 'Mỗi lần ghi sẽ khóa cả bảng và không có transaction. Nên chuyển sang InnoDB.'],
+      utf8: () => ['Bảng dùng utf8 cũ', 'Chỉ lưu tối đa 3 byte mỗi ký tự nên emoji bị lỗi hoặc bị cắt. Nên dùng utf8mb4.'],
+      indexes: () => ['Index thừa', 'Đã có index khác bắt đầu bằng đúng các cột này. Index thừa chỉ tốn dung lượng và làm chậm khi ghi.']
+    },
     hub: 'Trang chủ InitDev', home: 'Tất cả database', slow: 'Query chậm', dbs: 'Database', find: 'Lọc database và bảng', safe: 'Chỉ đọc: trang này không thể sửa dữ liệu',
     tables: 'Các bảng', changes: 'Thay đổi', query: 'Query', data: 'Dữ liệu', structure: 'Cấu trúc', db: 'Database', table: 'Bảng', usedBy: 'Dự án dùng', nobody: 'Không có dự án', rows: 'Số dòng', size: 'Dung lượng', dataSize: 'Dữ liệu', indexSize: 'Index', engine: 'Engine', share: 'Tỉ lệ', view: 'view', count: 'Số bảng',
     nTables: n => num(n) + ' bảng', nRows: n => num(n) + ' dòng', about: 'Số ước lượng vì đếm quá lâu', loading: 'Đang tải...',
@@ -263,7 +289,7 @@ function showHome() {
   render()
 }
 
-const dbTabs = on => ['tables', 'changes', 'query'].map(k => [t(k), k === on, () => k === 'tables' ? go('db', at.db) : go('db', at.db, k)])
+const dbTabs = on => ['tables', 'changes', 'query', 'check'].map(k => [t(k), k === on, () => k === 'tables' ? go('db', at.db) : go('db', at.db, k)])
 const wait = () => body(note(t('loading')))
 // Runs a request and draws the answer, unless the reader has moved on
 async function load(work, quiet) {
@@ -293,9 +319,9 @@ const showChanges = quiet => load(async () => {
   const setMark = async e => { e.target.disabled = true; try { await ask('mark', { db: at.db }) } catch (x) { body(problem(x)); return } showChanges() }
   return () => {
     head(at.db, '', dbTabs('changes'))
-    if (!diff) return body(note(t('noMark'), [t('noMarkHow')[0]], el('p', '', button('btn main', t('mark'), setMark)), el('p', '', t('noMarkHow')[1]), cmd('dev db mark ' + at.db), cmd('dev db diff ' + at.db)))
+    if (!diff) return body(note(t('noMark'), [t('noMarkHow')[0]], el('p', '', withKey(button('btn main', t('mark'), setMark), 'KeyN')), el('p', '', t('noMarkHow')[1]), cmd('dev db mark ' + at.db), cmd('dev db diff ' + at.db)))
     const names = Object.keys(diff.tables), when = clock(diff.since)
-    const tools = el('div', 'tools', el('span', 'dim', t('since')(when)), el('span', 'gap'), button('btn', t('again'), () => showChanges()), button('btn', t('remark'), setMark))
+    const tools = el('div', 'tools', el('span', 'dim', t('since')(when)), el('span', 'gap'), withKey(button('btn', t('again'), () => showChanges()), 'KeyU'), withKey(button('btn', t('remark'), setMark), 'KeyN'))
     if (!names.length) return body(tools, note(t('same')(when)))
     const sign = { added: '+', removed: '-', changed: '~' }
     body(tools, names.map(n => {
@@ -313,6 +339,37 @@ const showChanges = quiet => load(async () => {
   }
 }, quiet)
 
+const showCheck = quiet => load(async () => {
+  const { check } = await ask('check', { db: at.db })
+  return () => {
+    head(at.db, '', dbTabs('check'))
+    if (!check.list.length) return body(note(t('nothing'), [t('nothingHow')(check.tables), check.skipped.length ? t('skipped') : '']))
+    body(check.list.map(x => {
+      const [title, why, command] = t('c')[x.id](x), isTable = ['primary', 'myisam', 'utf8'].includes(x.id)
+      return el('div', 'chg', el('h3', x.level === 'warn' ? 'changed' : '', el('b', 'sign', x.level === 'warn' ? '!' : '·'), title), el('p', 'why', why), command && el('p', 'why', el('code', '', command)),
+        x.items && el('table', 'top', el('tbody', '', x.items.map(i => el('tr', '', el('td', 'mono', isTable ? button('open', i.name, () => go('db', at.db, 'table', i.name)) : i.name), i.size != null && el('td', 'r', size(i.size)))))))
+    }), check.skipped.length ? el('p', 'note', t('skipped')) : '')
+  }
+}, quiet)
+
+// Saves what a request answers as a file
+async function csv(e, name, data) {
+  const b = e.target; b.disabled = true
+  try {
+    const r = await fetch('?', { method: 'POST', headers: { 'X-InitDev': '1' }, body: new URLSearchParams({ csv: 1, ...data }) })
+    if (!r.ok) throw await r.json().catch(() => ({ kind: 'off' }))
+    const a = Object.assign(el('a'), { href: URL.createObjectURL(await r.blob()), download: name.replace(/[^\w.-]+/g, '_') + '.csv' })
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); b.textContent = t('saved')
+  } catch (x) { $('body').append(problem(x)) }
+  b.disabled = false
+}
+// All values of one row below each other
+function rowPopup(d, r, title) {
+  const x = $('full'); x.querySelector('b').textContent = title
+  x.querySelector('pre').replaceChildren(...d.columns.flatMap((c, i) => { const v = r[i]; return [el('b', '', c), el('span', v === null ? 'null' : '', (v === null ? 'NULL' : Array.isArray(v) ? v[0] + (v[2] ? ' (' + num(v[1]) + ' ' + t('bytes') + ')' : '...') : v) + '\n')] }))
+  $('copy').textContent = t('copy'); $('shut').textContent = t('close'); if (!x.open) x.showModal(); x.querySelector('pre').scrollTop = 0
+}
+
 function cellView(v, open) {
   if (v === null) return el('span', 'null', 'NULL')
   const text = Array.isArray(v) ? v[0] : v, one = text.replace(/\s+/g, ' ')
@@ -321,12 +378,12 @@ function cellView(v, open) {
   b.title = t('full')
   return b
 }
-function grid(d, onSort, full) {
+function grid(d, onSort, full, whole, from = 0) {
   const isNum = d.columns.map((c, i) => d.rows.length && d.rows.every(r => r[i] === null || (typeof r[i] === 'string' && /^-?\d+(\.\d+)?$/.test(r[i]))) && d.rows.some(r => r[i] !== null))
-  return el('table', 'data', el('thead', '', el('tr', '', d.columns.map((c, i) => {
+  return el('table', 'data', el('thead', '', el('tr', '', el('th', 'r'), d.columns.map((c, i) => {
     const th = el('th', isNum[i] ? 'r' : '')
     th.append(onSort ? button('', c + (d.sort === c ? (d.dir === 'asc' ? ' ↑' : ' ↓') : ''), () => onSort(c)) : c); return th
-  }))), el('tbody', '', d.rows.map(r => el('tr', '', r.map((v, i) => el('td', isNum[i] ? 'n' : '', cellView(v, () => full(d.columns[i], v, r))))))))
+  }))), el('tbody', '', d.rows.map((r, n) => el('tr', '', el('td', 'n', Object.assign(button('open row', num(from + n + 1), () => whole(r)), { title: t('row') })), r.map((v, i) => el('td', isNum[i] ? 'n' : '', cellView(v, () => full(d.columns[i], v, r))))))))
 }
 function popup(title, v) {
   let s = Array.isArray(v) ? v[0] + (v[2] ? '\n(' + num(v[1]) + ' ' + t('bytes') + ')' : '') : v
@@ -345,12 +402,17 @@ const showRows = quiet => load(async () => {
     const search = () => { list = { ...list, page: 0, find: find.value, in: col.value }; showRows(true) }
     find.onchange = search; col.onchange = () => { if (find.value) search() }
     const first = q.page * 50, tools = el('div', 'tools', col, find, el('span', 'gap'), d.rows.length ? el('span', 'dim', t('range')(first + 1, first + d.rows.length)) : '',
-      button('btn', t('newer'), () => { list = { ...list, page: q.page - 1 }; showRows(true) }, !q.page), button('btn', t('older'), () => { list = { ...list, page: q.page + 1 }; showRows(true) }, !d.more))
+      withKey(Object.assign(button('btn', t('csv'), e => csv(e, at.db + '-' + at.table, { do: 'rows', db: at.db, table: at.table, ...q })), { id: 'csv', title: t('csvHow') }), 'KeyC'), button('btn', t('newer'), () => { list = { ...list, page: q.page - 1 }; showRows(true) }, !q.page), button('btn', t('older'), () => { list = { ...list, page: q.page + 1 }; showRows(true) }, !d.more))
     const full = async (c, v, r) => {
       if (!Array.isArray(v) || v[2] || !d.primary.length) return popup(c, v)
       try { popup(c, (await ask('value', { db: at.db, table: at.table, column: c, key: JSON.stringify(d.primary.map(p => r[d.columns.indexOf(p)])) })).value) } catch (e) { popup(c, v) }
     }
-    body(tools, d.rows.length ? grid(d, c => { list = { ...list, page: 0, sort: c, dir: d.sort === c && d.dir === 'desc' ? 'asc' : 'desc' }; showRows(true) }, full) : note(q.find ? t('noMatch') : t('noRows')))
+    body(tools, d.rows.length ? grid(d, c => { list = { ...list, page: 0, sort: c, dir: d.sort === c && d.dir === 'desc' ? 'asc' : 'desc' }; showRows(true) }, full, async r => {
+      const title = at.table + (d.primary.length ? ': ' + d.primary.map(p => r[d.columns.indexOf(p)]).join(', ') : '')
+      // The long values are cut in the list, so the row is read again
+      if (d.primary.length && r.some(Array.isArray)) try { const f = await ask('row', { db: at.db, table: at.table, key: JSON.stringify(d.primary.map(p => r[d.columns.indexOf(p)])) }); if (f.rows.length) return rowPopup(f, f.rows[0], title) } catch (e) {}
+      rowPopup(d, r, title)
+    }, first) : note(q.find ? t('noMatch') : t('noRows')))
   }
 }, quiet)
 const showStructure = () => load(async () => {
@@ -368,21 +430,27 @@ function showQuery() {
   const box = Object.assign(el('textarea'), { id: 'sql', spellcheck: false, placeholder: t('sqlHint') }), out = el('div'), info = el('span', 'dim', t('runKey'))
   box.setAttribute('aria-label', 'SQL')
   box.value = pending || store.get('sql:' + at.db) || ''
+  const hist = () => { try { return JSON.parse(store.get('hist:' + at.db)) || [] } catch (e) { return [] } }
+  const past = el('select'); past.setAttribute('aria-label', t('recent'))
+  const fill = () => { const l = hist(); past.hidden = !l.length; past.replaceChildren(Object.assign(el('option', '', t('recent')), { value: '' }), ...l.map((q, i) => Object.assign(el('option', '', q.replace(/\s+/g, ' ').slice(0, 90)), { value: i }))); past.value = '' }
+  past.onchange = () => { box.value = hist()[past.value] || box.value; past.value = ''; box.focus() }
+  const save = withKey(button('btn', '', e => csv(e, at.db, { do: 'query', db: at.db, sql: box.dataset.ran })), 'KeyC'); save.id = 'csv'; save.hidden = true
   const run = async () => {
     const db = at.db, sql = box.value.trim()
     if (!sql || go1.disabled) return
-    store.set('sql:' + db, sql); go1.disabled = true; info.textContent = t('loading')
-    try { const d = await ask('query', { db, sql }); info.textContent = d.columns.length ? t('result')(d.rows.length, d.more, time(d.seconds)) : t('done'); out.replaceChildren(d.columns.length ? grid(d, null, (c, v) => popup(c, v)) : '') }
+    store.set('sql:' + db, sql); go1.disabled = true; save.hidden = true; info.textContent = t('loading')
+    try { const d = await ask('query', { db, sql }); store.set('hist:' + db, JSON.stringify([sql, ...hist().filter(q => q !== sql)].slice(0, 30))); fill(); box.dataset.ran = sql; save.hidden = !d.rows.length; save.textContent = t('csv'); info.textContent = d.columns.length ? t('result')(d.rows.length, d.more, time(d.seconds)) : t('done'); out.replaceChildren(d.columns.length ? grid(d, null, (c, v) => popup(c, v), r => rowPopup(d, r, t('row'))) : '') }
     catch (e) { info.textContent = ''; out.replaceChildren(problem(e)) }
     go1.disabled = false
   }
   const go1 = button('btn main', t('run'), run)
   box.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run() } }
-  render = () => { head(at.db, '', dbTabs('query')); go1.textContent = t('run') }
-  render(); body(box, el('div', 'tools', go1, info), out); box.focus()
+  render = () => { head(at.db, '', dbTabs('query')); go1.textContent = t('run'); save.textContent = t('csv'); fill() }
+  render(); body(box, el('div', 'tools', go1, info, el('span', 'gap'), past, save), out); box.focus()
   if (pending) { pending = null; run() }
 }
 
+const rec = b => { b.id = 'rec'; return withKey(b, 'KeyO') }
 let slowDb = '', limit = store.get('limit') || '0.1'
 const showSlow = quiet => load(async () => {
   const d = await ask('slow', { db: slowDb }); home.slow = d.slow; schedule(); menu()
@@ -393,10 +461,10 @@ const showSlow = quiet => load(async () => {
     const dbs = el('select', '', Object.assign(el('option', '', t('allDbs')), { value: '' }), home.databases.map(x => Object.assign(el('option', '', x.name), { value: x.name }))); dbs.value = slowDb; dbs.setAttribute('aria-label', t('db'))
     dbs.onchange = () => { slowDb = dbs.value; showSlow(true) }
     const act = (what, data) => async e => { e.target.disabled = true; try { await ask(what, data && data()) } catch (x) { body(problem(x)); return } showSlow(true) }
-    const start = [el('span', 'dim', t('limit')), sec, button('btn main', t('on'), act('slow-on', () => ({ seconds: limit })))]
+    const start = [el('span', 'dim', t('limit')), sec, rec(button('btn main', t('on'), act('slow-on', () => ({ seconds: limit }))))]
     if (!d.slow.on && !d.list.length) return body(note(t('slowOff'), t('slowHow'), el('div', 'tools', el('span', 'gap'), start, el('span', 'gap'))))
     const stay = $('body').scrollTop
-    body(el('div', 'tools', dbs, el('span', 'gap'), d.list.length ? button('btn', t('clear'), act('slow-clear')) : '', d.slow.on ? button('btn main', t('stop'), act('slow-off')) : start),
+    body(el('div', 'tools', dbs, el('span', 'gap'), d.list.length ? button('btn', t('clear'), act('slow-clear')) : '', d.slow.on ? rec(button('btn main', t('stop'), act('slow-off'))) : start),
       d.list.length ? '' : note(t('noSlow'), [t('noSlowHow')]),
       d.list.map(x => el('div', 'slow', el('div', 'meta', el('b', '', x.db || '-'), el('b', '', t('times')(x.count)), el('span', '', t('total') + ' ' + time(x.total)), el('span', '', t('slowest') + ' ' + time(x.max)), el('span', '', t('examined')(x.examined, x.sent)), el('span', '', x.last.slice(11, 19))),
         el('pre', 'sql', x.query), x.db && /^\s*(\(|\/\*.*?\*\/\s*)*(select|with)\b/i.test(x.sample) ? button('btn', t('explain'), () => { pending = 'EXPLAIN ' + x.sample; go('db', x.db, 'query') }) : '')),
@@ -407,7 +475,7 @@ const showSlow = quiet => load(async () => {
 
 // ---------------------------------------------------------------- addresses and controls
 
-// #/   #/slow   #/db/shop   #/db/shop/changes   #/db/shop/query   #/db/shop/table/wp_posts[/structure]
+// #/   #/slow   #/db/shop   #/db/shop/changes   #/db/shop/query   #/db/shop/check   #/db/shop/table/wp_posts[/structure]
 async function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
   const was = at.db + '/' + at.table
@@ -423,6 +491,7 @@ async function show(quiet) {
   if (at.page === 'slow') return showSlow(quiet)
   if (at.table) return at.sub === 'structure' ? showStructure() : showRows(quiet)
   if (at.tab === 'changes') return showChanges(quiet)
+  if (at.tab === 'check') return showCheck(quiet)
   if (at.tab === 'query') { if (!quiet) showQuery(); return }
   return showTables(quiet)
 }
@@ -435,7 +504,7 @@ document.addEventListener('visibilitychange', () => { schedule(); if (!document.
 function translate() {
   document.documentElement.lang = lang
   $('find').placeholder = t('find'); $('find').setAttribute('aria-label', t('find'))
-  $('safe').lastElementChild.textContent = t('safe'); $('safe').title = t('safe'); $('brand').title = t('hub')
+  $('safe').lastElementChild.textContent = t('safe'); $('safe').title = t('safe'); $('brand').title = t('hub'); document.querySelector('[data-keys]').textContent = t('keys_')
   document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
 }
 document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; store.set('lang', lang); translate(); menu(); render() } })
@@ -449,9 +518,20 @@ $('copy').onclick = async () => {
   $('copy').textContent = t('copied')
 }
 addEventListener('keydown', e => { if (e.key === '/' && !e.ctrlKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); $('find').focus() } })
+const press = q => () => { const b = document.querySelector(q); if (b && !b.disabled && !b.hidden) b.click() }
+const rowStep = by => () => { const l = [...document.querySelectorAll('#body tbody td:first-child .open')]; if (!l.length) return; const i = l.findIndex(b => b.closest('tr').contains(document.activeElement)); l[i < 0 ? (by > 0 ? 0 : l.length - 1) : Math.min(l.length - 1, Math.max(0, i + by))].focus() }
+const tabStep = by => () => { const l = [...document.querySelectorAll('#tabs button')], i = l.findIndex(b => b.getAttribute('aria-pressed') === 'true'); if (l.length) l[(i + by + l.length) % l.length].click() }
+const pageStep = by => () => { if (!at.table || at.sub) return; const l = document.querySelectorAll('#body .tools .btn'), b = l[l.length - (by < 0 ? 2 : 1)]; if (b && !b.disabled) b.click() }
+keys({
+  KeyJ: [() => t('kNext'), rowStep(1)], KeyK: [() => t('kPrev'), rowStep(-1)],
+  Comma: ['left', tabStep(-1)], Period: ['right', tabStep(1)],
+  BracketLeft: [() => t('kPageL'), pageStep(-1)], BracketRight: [() => t('kPageR'), pageStep(1)],
+  KeyN: [() => t('kMark'), async () => { if (!at.db) return; try { await ask('mark', { db: at.db }) } catch (x) { return body(problem(x)) } if (at.tab === 'changes') showChanges(); else go('db', at.db, 'changes') }],
+  KeyC: [() => t('csv'), press('#csv')], KeyU: [() => t('kLoad'), () => show(at.tab === 'query' || at.sub ? false : true)],
+  KeyO: [() => t('kSlow'), () => { if (at.page === 'slow') press('#rec')(); else go('slow') }]
+}, () => lang)
 addEventListener('hashchange', route)
-// The logo leads to the InitDev home page: http://localhost, or initdev.test from a .test name
-if (location.hostname.endsWith('.test')) $('brand').href = location.protocol + '//initdev.test' + (location.port ? ':' + location.port : '') + '/'
+$('brand').href = pageUrl('initdev')
 translate(); route()
 </script>
 </body>

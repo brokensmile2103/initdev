@@ -37,7 +37,7 @@ function laravel_zone($dir) {
     return 'UTC';
 }
 // Every log file: path, format, source and, when the whole file belongs to one, the site
-function log_files() {
+function log_files($old = false) {
     $out = [];
     $add = function ($file, $kind, $src, $label, $site = null, $zone = null) use (&$out) {
         if (is_file($file)) { $out[] = ['file' => $file, 'kind' => $kind, 'src' => $src, 'label' => $label, 'site' => $site, 'zone' => $zone]; }
@@ -51,11 +51,19 @@ function log_files() {
         }
         if ($s['type'] === 'node' || $s['type'] === 'app') { $add(root_dir() . "/logs/app-$s[name].log", 'app', 'app', 'App', $s['name']); }
     }
-    foreach (service_files() as $id => $label) { $add(root_dir() . "/logs/$id.log", strpos($id, 'php-') === 0 ? 'php' : $id, $id, $label); }
+    foreach (service_files($old) as $id => $label) { $add(root_dir() . "/logs/$id.log", strpos($id, 'php-') === 0 ? 'php' : $id, $id, $label); }
     return $out;
 }
-function service_files() {
+// PHP versions in use come from run/info.json. Logs of versions that no site uses any more are left out, unless $old.
+function service_files($old = false) {
     $out = [];
+    $i = json_decode((string) @file_get_contents(root_dir() . '/run/info.json'), true);
+    $used = isset($i['usedPhp']) && is_array($i['usedPhp']) ? $i['usedPhp'] : [];
+    if ($used && !$old) {
+        natsort($used);
+        foreach (array_reverse($used) as $v) { $out["php-$v"] = "PHP $v"; }
+        return $out + ['nginx' => 'Nginx', 'mariadb' => 'MariaDB', 'redis' => 'Redis', 'initdev' => 'InitDev'];
+    }
     $l = glob(addcslashes(root_dir(), '[]*?{}') . '/logs/php-*.log') ?: [];
     natsort($l);
     foreach (array_reverse($l) as $f) { $id = basename($f, '.log'); if (preg_match('~^php-\d+\.\d+$~', $id)) { $out[$id] = 'PHP ' . substr($id, 4); } }
@@ -209,7 +217,9 @@ function parse_entry($f, $lines) {
         $e['trace'] = $rest;
     } else {
         $e['time'] = when($m[1]);
-        if (preg_match('~could not|cannot|can\'t|fail|error|crash|unexpected|not start|exited|invalid~i', $m[2])) { $e['level'] = 'warning'; }
+        // Names of sites may contain any of these words
+        if (preg_match('~^Job .* (?:ended \(code (-?\d+)\)|page: dev .*)$~U', $m[2], $j)) { if (!empty($j[1])) { $e['level'] = 'warning'; } }
+        elseif (preg_match('~could not|cannot|can\'t|fail|error|crash|unexpected|not start|exited|invalid~i', $m[2])) { $e['level'] = 'warning'; }
         $e['title'] = $m[2];
         $e['trace'] = $rest;
     }
@@ -252,11 +262,11 @@ function part_of($e) {
 
 // Every message once, with how often and when it was written. The newest is first.
 // $only: function (source, site) that says which entries are wanted
-function logs($since = null, $only = null) {
+function logs($since = null, $only = null, $old = false) {
     $out = [];
     $cut = [];
     $order = 0;
-    foreach (log_files() as $f) {
+    foreach (log_files($old) as $f) {
         // Not touched since then: nothing in it can be newer
         $mtime = (int) @filemtime($f['file']);
         if ($since !== null && $mtime < $since) { continue; }
@@ -328,7 +338,7 @@ function clear_logs($target) {
     $busy = [];
     $failed = [];
     $site = $target !== null && find_site($target) !== null;
-    $files = log_files();
+    $files = log_files(true);
     if ($target === null || $site) {
         // Laravel may have more daily logs than are read
         foreach (sites() as $s) {

@@ -5,74 +5,87 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InitDev</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<style>
-:root{color-scheme:light dark;--bg:#fff;--side:#f2f6fd;--ink:#14213d;--dim:#56647f;--line:#dbe4f2;--hover:#f0f5fd;--key:#0350bd}
-@media (prefers-color-scheme:dark){:root{--bg:#111827;--side:#0c1322;--ink:#e4eaf6;--dim:#9aa8c2;--line:#263149;--hover:#1a2438;--key:#7db4ff}}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:0 1.25rem;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--side)}
-:focus-visible{outline:2px solid var(--key);outline-offset:2px;border-radius:6px}
-svg{width:1.5rem;height:1.5rem;fill:none;stroke:var(--key);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
-main{width:100%;max-width:34rem;margin:auto;padding:3rem 0 2rem}
-header{display:flex;align-items:center;gap:1.1rem;margin-bottom:1.75rem}
-header img{width:4.5rem;height:4.5rem}
-h1{font-size:1.9rem;line-height:1.2;margin:0}
-header p{margin:.2rem 0 0;color:var(--dim)}
-ul{list-style:none;margin:0;padding:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-li+li{border-top:1px solid var(--line)}
-li a{display:flex;align-items:center;gap:1.1rem;padding:1rem 1.25rem;color:inherit;text-decoration:none}
-li a:hover{background:var(--hover)}
-li a:focus-visible{outline-offset:-2px}
-li span{flex:1;min-width:0}
-li b{display:block;font-weight:600;color:var(--key)}
-li small{display:block;font-size:.93rem;color:var(--dim)}
-footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem 1.5rem;width:100%;max-width:34rem;margin:0 auto;padding:1rem 0 1.5rem;font-size:.93rem;color:var(--dim)}
-footer a{color:inherit}
-footer a:hover{color:var(--key)}
-#lang{display:flex;gap:1rem}
-button{font:inherit;color:inherit;background:none;border:0;padding:.15rem 0;cursor:pointer}
-[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:.3em}
-</style>
+<link rel="stylesheet" href="/keys.css">
+<link rel="stylesheet" href="/home.css">
 </head>
 <body>
+<svg hidden>
+  <symbol id="i-mail" viewBox="0 0 24 24"><path d="M3 6h18v12.500H3zM3 7l9 6.500L21 7"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><path d="M4.500 6c0-1.400 3.400-2.500 7.500-2.500S19.500 4.600 19.500 6 16.100 8.500 12 8.500 4.500 7.400 4.500 6zM4.500 6v12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500V6M4.500 12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M5.500 3.500h9l4 4v13h-13zM14 3.500V8h4.500M8.500 12h7M8.500 16h4.500"/></symbol>
+  <symbol id="i-docs" viewBox="0 0 24 24"><path d="M12 6.500C10 5 7 4.500 3.500 4.500v14c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2v-14C17 4.500 14 5 12 6.500zM12 6.500v14"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></symbol>
+</svg>
 <main>
-  <header><img src="/logo.svg" alt=""><div><h1>InitDev</h1><p data-t="about">Lightweight local web development for Windows</p></div></header>
-  <ul>
-    <li><a id="mail" href="http://mail.test/"><svg viewBox="0 0 24 24"><path d="M3 6h18v12.500H3zM3 7l9 6.500L21 7"/></svg><span><b>mail.test</b><small data-t="mail">Read the email your sites send</small></span></a></li>
-    <li><a id="db" href="http://db.test/"><svg viewBox="0 0 24 24"><path d="M4.500 6c0-1.400 3.400-2.500 7.500-2.500S19.500 4.600 19.500 6 16.100 8.500 12 8.500 4.500 7.400 4.500 6zM4.500 6v12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500V6M4.500 12c0 1.400 3.400 2.500 7.500 2.500s7.500-1.100 7.500-2.500"/></svg><span><b>db.test</b><small data-t="db">See tables, changes and slow queries</small></span></a></li>
-    <li><a id="log" href="http://log.test/"><svg viewBox="0 0 24 24"><path d="M5.500 3.500h9l4 4v13h-13zM14 3.500V8h4.500M8.500 12h7M8.500 16h4.500"/></svg><span><b>log.test</b><small data-t="log">Find errors in all sites and services</small></span></a></li>
-    <li><a id="docs" href="https://folio.inithtml.com/en/initdev"><svg viewBox="0 0 24 24"><path d="M12 6.500C10 5 7 4.500 3.500 4.500v14c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2v-14C17 4.500 14 5 12 6.500zM12 6.500v14"/></svg><span><b data-t="docs">Documentation</b><small data-t="docsAbout">Guides and every dev command</small></span></a></li>
-  </ul>
+  <header>
+    <img src="/logo.svg" alt="">
+    <div><h1>InitDev</h1><p data-t="about"></p></div>
+  </header>
+  <div id="tools">
+    <a id="mail" href="/mail/"><svg><use href="#i-mail"/></svg><span><b></b><small data-t="mail"></small></span><i class="count" hidden></i></a>
+    <a id="db" href="/db/"><svg><use href="#i-db"/></svg><span><b></b><small data-t="db"></small></span></a>
+    <a id="log" href="/log/"><svg><use href="#i-log"/></svg><span><b></b><small data-t="log"></small></span><i class="count" hidden></i></a>
+    <a id="docs" href="https://folio.inithtml.com/en/initdev"><svg><use href="#i-docs"/></svg><span><b data-t="docs"></b><small data-t="docsAbout"></small></span></a>
+  </div>
+  <div id="bar">
+    <h2 data-t="sites"></h2>
+    <div id="search"><svg><use href="#i-find"/></svg><input id="find" type="search"></div>
+    <button class="btn" id="sync" data-t="sync"></button>
+    <button class="btn main" id="add"><svg><use href="#i-add"/></svg><span data-t="add"></span></button>
+  </div>
+  <div id="notice" role="status"></div>
+  <ul id="list"></ul>
 </main>
 <footer>
   <span><a id="maker" href="https://en.inithtml.com">Init HTML</a><span id="version"></span></span>
-  <div id="lang"><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
+  <div id="lang"><button data-keys data-t="keys"></button><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
 </footer>
-<script>
-const words = {
-  en: { about: 'Lightweight local web development for Windows', mail: 'Read the email your sites send', db: 'See tables, changes and slow queries', log: 'Find errors in all sites and services', docs: 'Documentation', docsAbout: 'Guides and every dev command' },
-  vi: { about: 'Môi trường lập trình web gọn nhẹ cho Windows', mail: 'Xem email các dự án gửi đi', db: 'Xem các bảng, thay đổi và query chậm', log: 'Xem lỗi của mọi dự án và dịch vụ', docs: 'Tài liệu', docsAbout: 'Hướng dẫn và toàn bộ lệnh dev' }
-}
-const $ = id => document.getElementById(id)
-let lang = (navigator.languages || [navigator.language]).map(l => l.slice(0, 2).toLowerCase()).find(l => words[l]) || 'en'
-try { const l = localStorage.getItem('lang'); if (words[l]) lang = l } catch (e) {}
-function translate() {
-  document.documentElement.lang = lang
-  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = words[lang][e.dataset.t] })
-  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
-  $('docs').href = 'https://folio.inithtml.com/' + lang + '/initdev'
-  $('maker').href = lang === 'vi' ? 'https://inithtml.com' : 'https://en.inithtml.com'
-}
-document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('lang', lang) } catch (e) {} translate() } })
-translate()
-// /about.json says which names are free. A site of the user named "mail", "db" or "log" keeps its name,
-// and http://localhost works even before "dev sync" has added the names to the hosts file.
-fetch('/about.json').then(r => r.json()).then(d => {
-  $('version').textContent = ' · InitDev ' + d.version
-  for (const p of ['mail', 'db', 'log']) if (location.hostname !== 'initdev.test' || !d.names.includes(p)) {
-    const url = 'http://localhost' + (location.port ? ':' + location.port : '') + '/' + p + '/'
-    $(p).href = url; $(p).querySelector('b').textContent = 'localhost/' + p
-  }
-}).catch(() => {})
-</script>
+
+<dialog id="new" aria-labelledby="newTitle">
+  <form method="dialog" novalidate>
+    <h2 id="newTitle" data-t="add"></h2>
+    <fieldset id="kinds"><legend data-t="kind"></legend></fieldset>
+    <label for="name" data-t="name"></label>
+    <div class="named"><input id="name" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="my-shop" aria-describedby="nameHelp"><span>.test</span></div>
+    <p id="nameHelp" class="help"></p>
+    <div class="pair">
+      <div data-for="wordpress laravel php"><label for="php">PHP</label><select id="php"></select></div>
+      <div data-for="wordpress"><label for="locale" data-t="locale"></label><select id="locale"></select></div>
+      <div data-for="app"><label for="port" data-t="port"></label><input id="port" type="number" min="1" max="65535" value="3000"></div>
+    </div>
+    <label class="check" data-for="php"><input id="withDb" type="checkbox" checked> <span data-t="withDb"></span></label>
+    <label class="check" data-for="wordpress laravel"><input id="redis" type="checkbox"> <span data-t="redis"></span></label>
+    <p class="help" id="kindHelp"></p>
+    <p class="err" id="newErr" role="alert" hidden></p>
+    <div class="end"><button class="btn" type="button" data-close data-t="cancel"></button><button class="btn main" type="submit" id="create" data-t="create"></button></div>
+  </form>
+</dialog>
+
+<dialog id="site" aria-labelledby="siteTitle">
+  <h2 id="siteTitle"></h2>
+  <dl id="facts"></dl>
+  <div id="sitePhp"><label for="phpOf" data-t="phpOf"></label><div class="line"><select id="phpOf"></select><button class="btn" id="savePhp" data-t="save"></button></div></div>
+  <section id="remove">
+    <button class="btn" id="askRemove" data-t="remove"></button>
+    <div id="sure" hidden>
+      <p id="removeHow"></p>
+      <label class="check" id="dbToo"><input id="removeDb" type="checkbox"> <span></span></label>
+      <div class="line"><button class="btn danger" id="doRemove" data-t="removeYes"></button><button class="btn" id="noRemove" data-t="cancel"></button></div>
+    </div>
+  </section>
+  <p class="err" id="siteErr" role="alert" hidden></p>
+  <div class="end"><button class="btn" data-close data-t="close"></button></div>
+</dialog>
+
+<dialog id="job" aria-labelledby="jobTitle">
+  <h2 id="jobTitle"></h2>
+  <p id="jobHow" role="status"></p>
+  <div id="busy" hidden></div>
+  <pre id="jobLog" tabindex="0"></pre>
+  <div class="end" id="jobEnd"></div>
+</dialog>
+<script src="/keys.js"></script>
+<script src="/home.js"></script>
 </body>
 </html>

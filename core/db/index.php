@@ -6,6 +6,7 @@ ini_set('display_errors', '0');
 ini_set('zlib.output_compression', '0');
 set_time_limit(120);
 require __DIR__ . '/lib.php';
+require dirname(__DIR__) . '/ui/page.php';
 
 function done($code, $type = 'text/plain; charset=utf-8', $body = '') {
     http_response_code($code);
@@ -37,6 +38,20 @@ function result($r, $limit, $max = 300) {
     return ['columns' => $cols, 'rows' => $out, 'more' => $more];
 }
 
+const CSV_ROWS = 100000;
+// Sends all rows as CSV that Excel opens with the right characters
+function csv($r) {
+    if (!$r instanceof mysqli_result) { done(400); }
+    header('Content-Type: text/csv; charset=utf-8');
+    echo "\xEF\xBB\xBF";
+    $out = fopen('php://output', 'w');
+    fputcsv($out, array_map(function ($f) { return $f->name; }, $r->fetch_fields()), ',', '"', '');
+    for ($n = 0; $n < CSV_ROWS && ($x = $r->fetch_row()); $n++) {
+        fputcsv($out, array_map(function ($v) { return $v !== null && !preg_match('//u', $v) ? '0x' . bin2hex($v) : $v; }, $x), ',', '"', '');
+    }
+    exit;
+}
+
 // Only these names: otherwise a website could point its own domain at 127.0.0.1 and read the databases
 $host = strtolower(preg_replace('/:\d+$/', '', isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : ''));
 if (!in_array($host, ['db.test', 'localhost', '127.0.0.1'], true)) { done(403, 'text/plain; charset=utf-8', 'Open http://localhost/db/ instead.'); }
@@ -58,12 +73,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $db = need_db(input('db'));
         if ($do === 'tables') { json(['tables' => tables($db)]); }
         if ($do === 'mark') { $s = mark($db); json(['time' => $s['time'], 'tables' => count($s['tables'])]); }
+        if ($do === 'check') { json(['check' => check($db)]); }
         if ($do === 'diff') { json(['diff' => diff($db)]); }
         if ($do === 'query') {
             if (!read_only_sql((string) input('sql'))) { json(['error' => '', 'kind' => 'readonly'], 422); }
             $m = reader($db);
             $m->query('SET SESSION max_statement_time = 15');
             $m->query('START TRANSACTION READ ONLY');
+            if (input('csv')) { csv($m->query((string) input('sql'), MYSQLI_USE_RESULT)); }
             $t = microtime(true);
             $r = $m->query((string) input('sql'));
             $sec = microtime(true) - $t;
@@ -97,10 +114,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $by = $has(input('sort')) ? [input('sort')] : $st['primary'];
             $order = $by ? ' ORDER BY ' . implode(', ', array_map(function ($c) use ($dir) { return qi($c) . " $dir"; }, $by)) : '';
             $page = max(0, (int) input('page'));
-            $s = $m->prepare('SELECT * FROM ' . qi($table) . "$where$order LIMIT 51 OFFSET " . $page * 50);
+            $csv = (bool) input('csv');
+            if ($csv) { $m->query('SET SESSION max_statement_time = 60'); }
+            $s = $m->prepare('SELECT * FROM ' . qi($table) . "$where$order LIMIT " . ($csv ? CSV_ROWS : '51 OFFSET ' . $page * 50));
             if ($args) { $s->bind_param(str_repeat('s', count($args)), ...$args); }
             $s->execute();
+            if ($csv) { csv($s->get_result()); }
             json(result($s->get_result(), 50) + ['primary' => $st['primary'], 'sort' => count($by) === 1 ? $by[0] : null, 'dir' => strtolower($dir)]);
+        }
+        if ($do === 'row') {
+            // One row with its long values, found by its primary key
+            $key = json_decode((string) input('key'), true);
+            if (!$st['primary'] || !is_array($key) || count($key) !== count($st['primary'])) { done(400); }
+            $s = reader($db)->prepare('SELECT * FROM ' . qi($table) . ' WHERE ' . implode(' AND ', array_map(function ($c) { return qi($c) . ' = ?'; }, $st['primary'])));
+            $v = array_map('strval', array_values($key));
+            $s->bind_param(str_repeat('s', count($v)), ...$v);
+            $s->execute();
+            json(result($s->get_result(), 1, 5000));
         }
         if ($do === 'value') {
             // One complete value, found by its primary key
@@ -127,7 +157,4 @@ if (isset($_GET['icon'])) {
     header('Cache-Control: max-age=3600');
     done(200, 'image/svg+xml', file_get_contents(dirname(__DIR__) . '/mail/' . ($_GET['icon'] === 'tab' ? 'favicon.svg' : 'logo.svg')));
 }
-$nonce = bin2hex(random_bytes(12));
-header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
-header('Content-Type: text/html; charset=utf-8');
-echo str_replace('{{nonce}}', $nonce, file_get_contents(__DIR__ . '/page.html'));
+send_page(__DIR__ . '/page.html');

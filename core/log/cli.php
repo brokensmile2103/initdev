@@ -11,7 +11,7 @@ utc_offset((int) getenv('INITDEV_UTC_OFFSET'));
 function size($n) { return $n >= 1048576 ? sprintf('%.1f MB', $n / 1048576) : ceil($n / 1024) . ' KB'; }
 
 try {
-    $services = service_files();
+    $services = service_files(true);
     $site = $name === null ? null : find_site($name);
     if ($name === 'php') { $src = array_values(array_filter(array_keys($services), function ($s) { return strpos($s, 'php-') === 0; })); }
     elseif ($name !== null && !$site) {
@@ -47,7 +47,7 @@ try {
         if ($worst === 3) { $worst = 4; }
     }
     $limit = isset($o['limit']) ? max(1, (int) $o['limit']) : 20;
-    $d = logs($since, $name === null ? null : ($site ? function ($s, $n) use ($site) { return $n === $site['name']; } : function ($s, $n) use ($src) { return in_array($s, $src, true); }));
+    $d = logs($since, $name === null ? null : ($site ? function ($s, $n) use ($site) { return $n === $site['name']; } : function ($s, $n) use ($src) { return in_array($s, $src, true); }), $name !== null);
     $quiet = 0;
     $list = array_values(array_filter($d['list'], function ($g) use ($name, $worst, $o, &$quiet) {
         $l = array_search($g['level'], LOG_LEVELS, true);

@@ -2,7 +2,7 @@
 # https://inithtml.com | Copyright (c) 2026 Init HTML | MIT License
 # Run it through dev.cmd. Works with Windows PowerShell 5.1 and later.
 
-$Version = '1.4.0'
+$Version = '1.5.0'
 $Repo = 'brokensmile2103/initdev'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -413,7 +413,8 @@ opcache.file_cache_fallback = 1
 }
 
 # ---------------------------------------------------------------- pages: initdev.test, mail.test, db.test and log.test
-# core/home is a plain page with links to the others.
+# core/home lists the sites, links to the other pages and adds, changes or removes sites. For that it leaves a request
+# for the supervisor, which runs the matching dev command (see "jobs" below).
 # core/mail/catch.php saves what PHP sends with mail(), core/mail/index.php shows it. core/db/index.php shows
 # the databases, read only, and core/log/index.php the logs. They use what is already running, there is no extra service.
 
@@ -426,8 +427,29 @@ function Get-PageUrl($c, [string]$page) {
   if ($page -eq 'initdev') { 'http://localhost' } else { "http://localhost/$page/" }
 }
 function Get-HomeConf($c) {
-  $names = (Get-PageNames $c | ForEach-Object { "`"$_`"" }) -join ','
-  "        root `"$(Fwd (P 'core/home'))`";`n        location / { try_files /index.html =404; }`n        location ~ ^/(logo|favicon)\.svg`$ { root `"$(Fwd (P 'core/mail'))`"; }`n        location = /about.json { default_type application/json; return 200 '{`"version`":`"$Version`",`"names`":[$names]}'; }"
+  # Only for the files of the home page: /mail, /db and /log below this server send their own headers
+  $h = @"
+            add_header Cache-Control no-cache;
+            add_header X-Content-Type-Options nosniff;
+            add_header Referrer-Policy no-referrer;
+            add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+"@
+  @"
+        gzip off;
+        root "$(Fwd (P 'core/home'))";
+        location / {
+$h
+            try_files /index.html =404;
+        }
+        location ~ ^/home\.(js|css)`$ {
+$h
+        }
+        location ~ ^/keys\.(js|css)`$ { root "$(Fwd (P 'core/ui'))";
+$h
+        }
+        location ~ ^/(logo|favicon)\.svg`$ { root "$(Fwd (P 'core/mail'))"; }
+$(Get-PageConf $c 'home' '= /api')
+"@
 }
 function Get-PageConf($c, [string]$page, [string]$path) {
   # Nothing to gain from gzip on the same computer
@@ -644,17 +666,39 @@ function Write-AllConfig($c) {
   if ($c.https -and -not $script:IsSupervisor) { try { [void](Update-Certificate $c) } catch { Warn "HTTPS certificate: $($_.Exception.Message)"; Write-Log "HTTPS certificate: $($_.Exception.Message)" } }
   Write-NginxConfig $c
   Write-SiteList $c
+  Write-Info $c
   Write-Shims $c
 }
 # Tells the database and log pages about the sites
 function Write-SiteList($c) {
   $list = @(foreach ($s in (Get-Sites $c)) {
-    $x = [ordered]@{ name = $s.Name; type = $s.Type; dir = (Fwd $s.Dir) }
+    $x = [ordered]@{ name = $s.Name; type = $s.Type; dir = (Fwd $s.Dir); url = $s.Url }
+    if ($s.Type -in 'node', 'app') { $x.port = $s.Port } elseif ($s.Type -ne 'static') { $x.php = $s.Php }
     $d = if ($s.Type -in 'wordpress', 'laravel', 'php') { Get-SiteDb $c $s }
     if ($d -and $d.Local) { $x.db = $d.Name }
     $x
   })
   Save-Text (P 'run/sites.json') (ConvertTo-Json -InputObject $list -Depth 3)
+}
+
+# What the pages need to know about this installation
+function Write-Info($c) {
+  $php = @((Get-PhpMap $c).Values | Sort-Object { Compare-Ver $_.Version } -Descending)
+  $used = @(@($c.defaultPhp) + @(Get-Sites $c | Where-Object { $_.Type -notin 'node', 'app', 'static' } | ForEach-Object Php) | Sort-Object -Unique)
+  $i = [ordered]@{
+    version = $Version; pages = @(Get-PageNames $c); defaultPhp = $c.defaultPhp; port = [int]$c.ports.http
+    php = @($php | ForEach-Object Minor); usedPhp = $used; editor = (Get-Editor $c)
+  }
+  Save-Text (P 'run/info.json') (ConvertTo-Json -InputObject $i -Depth 3)
+}
+# The editor that opens links such as vscode://file/D:/shop/index.php:12. "editor" in config\initdev.json comes first.
+function Get-Editor($c) {
+  $known = 'vscode', 'cursor', 'windsurf', 'phpstorm'
+  if ($c.editor) { return $(if ($c.editor -in $known) { $c.editor } else { '' }) }
+  if ($IsWin) { foreach ($e in $known) { if (Test-Path "Registry::HKEY_CLASSES_ROOT\$e\shell\open\command") { return $e } } }
+  # Started by Windows, the supervisor may not see the programs of the user, so what was found before stays
+  if ($script:IsSupervisor) { try { return [string]([IO.File]::ReadAllText((P 'run/info.json'), $Utf8) | ConvertFrom-Json).editor } catch { $null = $_ } }
+  ''
 }
 
 function Get-NginxArgs($c) { "-p `"$(Fwd (P 'run/nginx'))`" -c `"$(Fwd (P 'config/nginx/nginx.conf'))`"" }
@@ -931,6 +975,7 @@ function Invoke-Supervisor {
     Remove-Item $stopFile, $reloadFile -Force -ErrorAction SilentlyContinue
     $c = Read-Config
     Stop-Leftovers $c
+    $job = Reset-Job
     Limit-Logs 10MB 1MB
     Write-AllConfig $c
     $wanted = Get-WantedServices $c
@@ -986,6 +1031,8 @@ function Invoke-Supervisor {
         } catch { $st.Error = $_.Exception.Message; $st.Next = (Get-Date).AddSeconds(30); Write-Log "${n}: $($st.Error)" }
       }
 
+      $job = Step-Job $job
+
       if ($reload) {
         if ($state['nginx'].Proc -and -not $state['nginx'].Proc.HasExited) {
           $r = Invoke-Native (Get-NginxExe $c) @('-p', (Fwd (P 'run/nginx')), '-c', (Fwd (P 'config/nginx/nginx.conf')), '-s', 'reload')
@@ -1012,6 +1059,74 @@ function Invoke-Supervisor {
     Remove-Item $stopFile, $reloadFile, (P 'run/status.json') -Force -ErrorAction SilentlyContinue
     Write-Log 'Supervisor stopped'
     $lock.Close()
+  }
+}
+
+# ---------------------------------------------------------------- jobs: what the page http://initdev.test asks for
+# The page writes run/job.request. Only the commands below can be asked for, and every value is checked again here.
+# One job at a time: run/job.json says how it goes, run/job.log is what the command prints.
+
+function Get-JobArgs($r) {
+  $name = [string]$r.name
+  if ([string]$r.what -ne 'sync') { Test-SiteName $name; if ($name.Length -gt 60) { Fail 'The name is too long' } }
+  $php = [string]$r.php
+  if ($php -and $php -notmatch '^\d{1,2}\.\d{1,2}$') { Fail 'Wrong PHP version' }
+  $locale = [string]$r.locale
+  if ($locale -and $locale -notmatch '^[a-z]{2,3}(_[A-Za-z]{2,12}){0,2}$') { Fail 'Wrong language' }
+  $port = [int]$r.port
+  $opt = @($(if ($php) { "--php=$php" }), $(if ($r.redis) { '--redis' }) | Where-Object { $_ })
+  switch ([string]$r.what) {
+    'wordpress' { return @('wp', $name) + $opt + @($(if ($locale) { "--locale=$locale" }) | Where-Object { $_ }) }
+    'laravel' { return @('laravel', $name) + $opt }
+    'php' { return @('new', $name) + @($opt | Where-Object { $_ -ne '--redis' }) + @($(if ($r.db) { '--db' }) | Where-Object { $_ }) }
+    'app' { if ($port -lt 1 -or $port -gt 65535) { Fail 'Wrong port' }; return @('app', $name, "--port=$port") }
+    'use-php' { if (-not $php) { Fail 'Wrong PHP version' }; return @('use', 'php', $php, $name) }
+    'remove' { return @('remove', $name, '--yes') + @($(if ($r.db) { '--db' }) | Where-Object { $_ }) }
+    'sync' { return @('sync') }
+  }
+  Fail 'Unknown request'
+}
+function Save-Job($job, $code) {
+  $now = [int64]([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds
+  Save-Text (P 'run/job.json') ([ordered]@{ id = $job.Id; what = $job.What; name = $job.Name; code = $code; time = $now } | ConvertTo-Json)
+}
+# After a restart nothing of an earlier job is left running
+function Reset-Job {
+  Remove-Item (P 'run/job.request') -Force -ErrorAction SilentlyContinue
+  try { $old = [IO.File]::ReadAllText((P 'run/job.json'), $Utf8) | ConvertFrom-Json; if ($null -eq $old.code) { Save-Job @{ Id = $old.id; What = $old.what; Name = $old.name } -1 } } catch { $null = $_ }
+  $null
+}
+function Step-Job($job) {
+  if ($job) {
+    if (-not $job.Proc.HasExited) { return $job }
+    Write-Log "Job $($job.What) $($job.Name) ended (code $($job.Proc.ExitCode))"
+    Save-Job $job $job.Proc.ExitCode
+    return $null
+  }
+  $f = P 'run/job.request'
+  if (-not (Test-Path $f)) { return $null }
+  $log = P 'run/job.log'
+  $new = @{ Id = ''; What = ''; Name = '' }
+  try {
+    $r = [IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json
+    Remove-Item $f -Force
+    $new = @{ Id = [string]$r.id; What = [string]$r.what; Name = [string]$r.name }
+    Save-Text $log ''
+    $argv = (Get-JobArgs $r) -join ' '   # checked above: no spaces, no quotes
+    Write-Log "Job from the home page: dev $argv"
+    $ps = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$Self`" $argv"
+    $e = @{ INITDEV_JOB = 1 }
+    # Composer needs a folder of its own, and may not be told where the one of the user is
+    if (-not $env:APPDATA -and -not $env:COMPOSER_HOME) { $e.COMPOSER_HOME = P 'tmp/composer' }
+    $new.Proc = if ($IsWin) { Start-Hidden $env:ComSpec "/d /s /c `"powershell.exe $ps > `"$log`" 2>&1 < NUL`"" $Root $e }
+      else { Start-Hidden '/bin/sh' "-c `"exec $([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) -NoProfile -NonInteractive -File $Self $argv > $log 2>&1 < /dev/null`"" $Root $e }
+    Save-Job $new $null
+    return $new
+  } catch {
+    Remove-Item $f -Force -ErrorAction SilentlyContinue
+    Write-Log "Job: $($_.Exception.Message)"
+    try { Save-Text $log $_.Exception.Message; Save-Job $new 1 } catch { $null = $_ }
+    return $null
   }
 }
 
@@ -1085,6 +1200,8 @@ function Update-Hosts($c) {
   $h = Get-HostsText $c
   if ($h.Old -ceq $h.New) { return }
   if ($env:INITDEV_HOSTS) { Write-HostsFile $c } else { Invoke-Admin 'hosts' 'add the .test domains to the hosts file' }
+  $h = Get-HostsText $c
+  if ($h.Old -cne $h.New) { Warn 'The hosts file was not changed, so new .test addresses do not open yet. Run: dev sync' }
 }
 function Write-HostsFile($c) {
   $f = Get-HostsPath
@@ -1095,10 +1212,28 @@ function Write-HostsFile($c) {
 }
 function Invoke-Admin([string]$ops, [string]$why) {
   Say "  Windows will ask for administrator rights to $why."
+  $argv = "-NoProfile -ExecutionPolicy Bypass -File `"$Self`" __admin $ops `"$env:USERDOMAIN\$env:USERNAME`""
   try {
-    $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$Self`" __admin $ops `"$env:USERDOMAIN\$env:USERNAME`""
+    # Started with Windows, InitDev lives in a background session, where no question can appear
+    if ($env:INITDEV_JOB -and [Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { Invoke-OnDesktop "__elevate $ops"; return }
+    $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList $argv
     if ($p.ExitCode -ne 0) { Warn "That did not work. See logs\initdev.log" }
   } catch { Warn "Declined, so this step was skipped. Run it later with: dev sync or dev autostart on" }
+}
+# Runs one of our commands on the desktop of the signed-in user, with normal rights, through a task that exists
+# only for that moment. The command then asks for administrator rights in the usual way.
+function Invoke-OnDesktop([string]$command) {
+  $name = "InitDev request $PID"
+  try {
+    $a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$Self`" $command"
+    $pr = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
+    $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::FromMinutes(5))
+    [void](Register-ScheduledTask -TaskName $name -Action $a -Principal $pr -Settings $set -Force)
+    Start-ScheduledTask -TaskName $name
+    [void](Wait-Until { (Get-ScheduledTask -TaskName $name).State -eq 'Running' } 5)
+    [void](Wait-Until { (Get-ScheduledTask -TaskName $name).State -ne 'Running' } 150)
+  } catch { Write-Log "Desktop request: $($_.Exception.Message)"; Warn 'Windows could not ask from here. Run in PowerShell: dev sync' }
+  finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue }
 }
 function Invoke-AdminOps([string]$ops, [string]$user) {
   try {
@@ -1496,6 +1631,7 @@ Usage:
   dev db tables [name]             tables with real row counts and sizes
   dev db mark <name>               remember the structure and row counts...
   dev db diff <name>               ...and show what changed since
+  dev db check <name>              autoload size, orphaned rows, missing keys...
   dev db slow [name]               slow queries: on [seconds] | off | clear
 "@
   if ($what -eq 'open') { Open-Page 'db'; return }
@@ -1503,7 +1639,7 @@ Usage:
   $c = Read-Config
   switch ($what) {
     'tables' { Invoke-PageTool $c 'db' $(if ($a) { @('tables', (Resolve-Db $c $a)) } else { @('list') }) $o; return }
-    { $_ -in 'mark', 'diff' } { if (-not $a) { Fail $usage }; Invoke-PageTool $c 'db' @($what, (Resolve-Db $c $a)) $o; return }
+    { $_ -in 'mark', 'diff', 'check' } { if (-not $a) { Fail $usage }; Invoke-PageTool $c 'db' @($what, (Resolve-Db $c $a)) $o; return }
     'slow' {
       $argv = @('slow')
       if ($a) { $argv += $(if ($a -in 'on', 'off', 'clear') { $a } else { Resolve-Db $c $a }) }
@@ -1546,6 +1682,7 @@ This computer runs InitDev: Nginx, PHP, MariaDB and Redis on Windows, controlled
 | ``dev db <site> "SELECT ..."`` | run SQL. ``--file=query.sql`` for longer queries, ``--json`` for JSON |
 | ``dev db tables <site>`` | list tables with real row counts and sizes |
 | ``dev db mark <site>``, later ``dev db diff <site>`` | check exactly what a migration changed |
+| ``dev db check <site>`` | large autoload, expired transients, orphaned rows, missing keys, old utf8 |
 | ``dev db slow on``, later ``dev db slow <site>`` | find slow queries. Finish with ``dev db slow off`` |
 | ``dev backup --db=<database>`` | export a database before risky changes |
 | ``dev php`` / ``dev use php 8.4 <site>`` | see PHP settings / change the PHP version of a site |
@@ -2200,7 +2337,7 @@ InitDev - https://inithtml.com
   dev app <name> --port=8000 --cmd="python manage.py runserver 8000"
   dev run <name>                   run a Node/Python app and watch its output
   dev sync                         pick up folders added to or removed from www
-  dev open [name]                  open a site, or the InitDev home page (http://initdev.test)
+  dev open [name]                  open a site, or the home page (http://initdev.test), where you can add sites too
   dev shell [name]                 PowerShell in the site folder with its PHP version
   dev remove <name> [--db]         remove a site; its files go to backup
   dev mail                         see the email your sites sent (http://mail.test)
@@ -2224,6 +2361,7 @@ InitDev - https://inithtml.com
   dev db open                      databases, changes and slow queries (http://db.test)
   dev db tables [name]             tables with real row counts and sizes
   dev db mark | diff <name>        remember a database, then show what changed
+  dev db check <name>              look for things that make a site slow
   dev db slow [name]               slow queries; also: on [seconds], off, clear
   dev backup [folder] [--db=name]  export all databases, or one
   dev restore <file.sql|.sql.gz> [database] [--force]
@@ -2300,6 +2438,7 @@ function Invoke-Main([string[]]$argv) {
     '__check' { $c = Read-Config; Write-AllConfig $c; Test-NginxConfig $c }
     '__supervise' { Invoke-Supervisor }
     '__admin' { Invoke-AdminOps $a1 $a2 }
+    '__elevate' { if ($a1 -eq 'hosts') { Invoke-Admin 'hosts' 'add the .test domains to the hosts file' } }
     default { if ($cmd -notin 'help', '-h', '/?') { Warn "Unknown command '$cmd'" }; Show-Help }
   }
 }

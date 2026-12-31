@@ -6,6 +6,7 @@ ini_set('display_errors', '0');
 ini_set('zlib.output_compression', '0');
 set_time_limit(60);
 require __DIR__ . '/lib.php';
+require dirname(__DIR__) . '/ui/page.php';
 
 function done($code, $type = 'text/plain; charset=utf-8', $body = '') {
     http_response_code($code);
@@ -51,7 +52,4 @@ if (isset($_GET['icon'])) {
     header('Cache-Control: max-age=3600');
     done(200, 'image/svg+xml', file_get_contents(dirname(__DIR__) . '/mail/' . ($_GET['icon'] === 'tab' ? 'favicon.svg' : 'logo.svg')));
 }
-$nonce = bin2hex(random_bytes(12));
-header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
-header('Content-Type: text/html; charset=utf-8');
-echo str_replace('{{nonce}}', $nonce, file_get_contents(__DIR__ . '/page.html'));
+send_page(__DIR__ . '/page.html');

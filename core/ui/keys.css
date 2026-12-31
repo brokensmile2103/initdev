@@ -1,0 +1,9 @@
+/* The list of shortcuts, on every page */
+#keys{width:min(46rem,94vw);max-height:88vh;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);overflow:auto}
+#keys:focus-visible{outline:0}
+#keys::backdrop{background:rgb(8 15 32/.5)}
+#keys h2{font-size:1.15rem;margin:0;padding:1.1rem 1.25rem .5rem}
+#keys section{columns:2;column-gap:2rem;padding:0 1.25rem 1rem}
+#keys p{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin:0;padding:.32rem 0;break-inside:avoid;color:var(--ink)}
+#keys kbd{white-space:nowrap;font:600 13px/1.5 "Segoe UI",system-ui,sans-serif;padding:.05rem .45rem;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--side)}
+@media (max-width:40rem){#keys section{columns:1}}

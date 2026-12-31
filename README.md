@@ -14,13 +14,14 @@ dev node api              # http://api.test -> your Node.js app
 ## Features
 
 - **Automatic domains.** Every folder in `www` becomes `http://<folder>.test`.
+- **A home page for your sites.** `http://initdev.test` lists them, adds new ones and changes their PHP version, without a terminal.
 - **WordPress in one command**, optionally with Redis object cache.
 - **Laravel in one command**, with the database, `.env` and Redis client configured.
 - **Node.js, Python and anything else that opens a port**, behind a clean domain with WebSocket support.
 - **Several PHP versions at once.** Pick one per site and switch at any time.
 - **Safer MariaDB upgrades.** InitDev exports your databases, upgrades a copy of the data, and rolls back if anything fails.
 - **A mail page.** Email sent by PHP and WordPress is caught and shown at `http://mail.test`, in English or Vietnamese. Nothing is delivered.
-- **A database page.** `http://db.test` shows sizes, rows, slow queries and exactly what a migration changed. It is read only.
+- **A database page.** `http://db.test` shows sizes, rows, slow queries, common problems and exactly what a migration changed. It is read only.
 - **A log page.** `http://log.test` collects the errors of every site, newest first, with repeated ones listed once. No more digging for `debug.log`.
 - **Ready for AI assistants.** `dev ai` tells Claude Code how to use InitDev, and every database command has a `--json` form.
 - **Live WordPress database to local in one command**, including the change of address.
@@ -91,7 +92,29 @@ To return to the previous version later, run `dev update self --rollback`.
 
 `php`, `composer`, `wp`, `mysql`, `mysqldump` and `redis-cli` also work in any PowerShell window. They use the default PHP version.
 
-`http://initdev.test` is the home page of InitDev, with links to [Mail](#mail), the [database page](#checking-databases), the [log page](#reading-logs) and the documentation. `http://localhost` shows the same page.
+### Home page
+
+Open `http://initdev.test`, `http://localhost` or run `dev open`. The page lists your sites with links to their WordPress admin, database and logs, and shows new errors and unread mail.
+
+- **Add site** creates a WordPress, Laravel or PHP site, or gives a `.test` address to an app that you start yourself. It runs the same commands as below and shows what they print.
+- **Settings** of a site shows its folder and database, changes its PHP version, or removes it. The folder and an export of the database go to `backup`, as with `dev remove`.
+- **Refresh list** does the same as `dev sync`.
+
+Windows asks for administrator rights when a new address has to be added to the `hosts` file. If you do not see the question, look for a flashing icon in the taskbar. If you miss it, choose **Add now** on the page or run `dev sync`.
+
+### Keyboard shortcuts
+
+They work on the home, mail, database and log pages. `Alt+/` shows all shortcuts of the page you are on.
+
+| Keys | What they do |
+|---|---|
+| `Alt+1` `Alt+2` `Alt+3` `Alt+4` | Home, mail, database and log page |
+| `Alt+Q` | Search |
+| `Alt+J` / `Alt+K` | Next / previous item |
+| `Alt+↓` / `Alt+↑` | Next / previous entry in the left column |
+| `Alt+,` / `Alt+.` | Previous / next tab |
+| `Alt+N` | Add a site; next unread message; set a mark; only show logs from now on |
+| `Alt+L` | Switch between English and Vietnamese |
 
 ### Creating sites
 
@@ -182,6 +205,7 @@ Open `http://db.test` or run `dev db open`. The page shows every database with t
 | `dev db tables [name]` | List databases, or the tables of one with real row counts and sizes |
 | `dev db mark <name>` | Remember the structure and row counts of a database |
 | `dev db diff <name>` | Show what changed since the mark |
+| `dev db check <name>` | Look for large autoloaded options, expired transients, orphaned metadata, missing primary keys, MyISAM, old `utf8` and indexes that are not needed |
 | `dev db slow on [seconds]` | Record queries that take this long or longer. Default: `0.1`. `0` records every query |
 | `dev db slow [name]` | Show recorded queries, grouped by pattern |
 | `dev db slow off` / `clear` | Stop recording / empty the list |
@@ -204,6 +228,8 @@ dev db diff shop
 ```
 
 This also catches WordPress plugins whose `dbDelta()` failed without a message. The **Changes** tab on `http://db.test` does the same.
+
+The **Check** tab does the same as `dev db check`. It only reads, and changes nothing by itself. Rows and query results can be exported as CSV, up to 100,000 rows.
 
 Recording slow queries is off by default and turns itself off when MariaDB restarts. While it is off, nothing is recorded.
 
@@ -246,6 +272,8 @@ Open `http://log.test` or run `dev logs open`. WordPress writes to `wp-content\d
 - **Click a message** for its stack trace, and copy it with one button
 - **Only from now on** hides everything older. Reload the page you are working on, and only what it logs is left.
 - **Clear** empties the logs you are looking at
+- **Hide this message** is for messages you know and cannot fix, for example in a plugin of someone else. Hidden ones are remembered in your browser and can be shown again.
+- **Open in VS Code** opens the file at the right line. Cursor, Windsurf and PhpStorm work too. InitDev uses the first one it finds. To choose, add `"editor": "cursor"` (`vscode`, `windsurf`, `phpstorm`) to `config\initdev.json` and run `dev restart`.
 
 The same in PowerShell:
 
@@ -276,6 +304,7 @@ Open `http://mail.test` or run `dev mail`. Every message sent with PHP's `mail()
 - **Folders:** all, unread, read, starred, with attachments, and one for each site that sent mail
 - **Search** in the recipient, subject and text. Accents do not matter: `don hang` finds `Đơn hàng`.
 - **Select several messages** to mark or delete them together
+- **Download .eml** to open a message in a mail program, or copy its HTML. The page tells you when a message is so large that Gmail would cut it off.
 - The newest 200 messages are kept, and every message you star. Press `/` to search and `Esc` to go back to the list.
 
 **Windows notifications.** Choose "Turn on notifications" at the top right of the page and allow them when the browser asks. You then see each message as it arrives, even while you work in another window. Keep the page open in a tab, it may be in the background. The same button turns them off, and then a page in the background does nothing at all. Browsers allow notifications only on secure addresses, so from `http://mail.test` the button takes you to `http://localhost/mail/`, which is the same page.
@@ -370,7 +399,8 @@ InitDev is for local development only. Never use it as a public server.
 
 - All services listen on the local computer only, not on your network.
 - The MariaDB `root` user has no password, and new WordPress sites use `admin` / `admin`.
-- `mail.test`, `db.test` and `log.test` answer on this computer only, and only under their own names and `localhost`. `db.test` can read every database in InitDev.
+- `initdev.test`, `mail.test`, `db.test` and `log.test` answer on this computer only, and only under their own names and `localhost`. `db.test` can read every database in InitDev.
+- The home page can only run a fixed list of InitDev commands, with checked names and values. It never accepts a command line, and other websites cannot send requests to it.
 - Redis 5 for Windows is an old, unofficial port. It is fine for testing a cache, not for production.
 
 Setup downloads components over HTTPS from their publishers. It checks SHA-256 for PHP, and for MariaDB when the publisher provides it, and verifies Microsoft's signature on the Visual C++ Runtime.

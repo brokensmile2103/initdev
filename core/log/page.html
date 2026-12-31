@@ -32,10 +32,10 @@ nav{display:flex;flex-direction:column;min-height:0;padding:.25rem .75rem .75rem
 #menu [aria-current] svg{color:var(--key)}
 #menu svg{color:var(--dim)}
 #menu .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#menu .num{color:var(--dim);font-size:.87rem;font-weight:400}
+#menu .num{color:var(--dim);font-size:.87rem;font-weight:400;font-variant-numeric:tabular-nums}
 #menu .num.bad{color:var(--del);font-weight:600}
 #menu h2{font-size:.87rem;font-weight:600;color:var(--dim);margin:1rem .75rem .3rem}
-#lang{display:flex;gap:1rem;padding:.6rem .75rem 0}
+#lang{display:flex;gap:.85rem;white-space:nowrap;padding:.6rem .75rem 0}
 #lang button{color:var(--dim);font-size:.87rem;padding:.15rem 0}
 #lang [aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:.3em}
 
@@ -46,6 +46,7 @@ h1{font-size:1.3rem;line-height:1.3;font-weight:600;margin:0;overflow-wrap:anywh
 #body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .btn{display:inline-flex;align-items:center;gap:.45rem;height:2.2rem;padding:0 .8rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);white-space:nowrap}
 .btn:hover{background:var(--hover);border-color:var(--key)}
+.do{display:flex;flex-wrap:wrap;gap:.6rem}a.btn{color:inherit;text-decoration:none}
 .btn.main{background:#0350bd;border-color:#0350bd;color:#fff}
 .btn.main:hover{background:#02429c}
 .gap{flex:1}
@@ -98,7 +99,7 @@ dialog div{display:flex;justify-content:flex-end;gap:.6rem;padding:1.1rem 1.25re
   main{margin:0;border-width:1px 0 0;border-radius:0}
   .log>button{grid-template-columns:1fr auto;padding:.7rem 1rem}.log .what{grid-column:1/-1;grid-row:2}.more{padding:0 1rem 1rem}#head{padding-left:1rem;padding-right:1rem}
 }
-</style>
+/*keys.css*/</style>
 </head>
 <body>
 <svg hidden>
@@ -111,7 +112,7 @@ dialog div{display:flex;justify-content:flex-end;gap:.6rem;padding:1.1rem 1.25re
 <div id="top"><div id="search"><svg><use href="#i-find"/></svg><input id="find" type="search"></div></div>
 <nav>
   <div id="menu"></div>
-  <div id="lang"><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
+  <div id="lang"><button data-keys></button><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div>
 </nav>
 <main>
   <div id="head"><div id="title"></div><div id="bar"></div></div>
@@ -119,6 +120,7 @@ dialog div{display:flex;justify-content:flex-end;gap:.6rem;padding:1.1rem 1.25re
 </main>
 <dialog id="sure" aria-labelledby="sureTitle"><h2 id="sureTitle"></h2><p></p><div><button class="btn" id="no"></button><button class="btn main" id="yes"></button></div></dialog>
 <script nonce="{{nonce}}">
+/*keys.js*/
 const $ = id => document.getElementById(id)
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.flat().filter(k => k != null && k !== false)); return e }
 const icon = name => {
@@ -131,7 +133,7 @@ const button = (cls, text, act) => { const b = el('button', cls, text); b.onclic
 
 const words = {
   en: {
-    hub: 'InitDev home page', all: 'All logs', sites: 'Sites', services: 'Services', find: 'Search messages, files and plugins',
+    hub: 'InitDev home page', keys: 'Shortcuts', kNow: 'Only from now on', kWhole: 'Show everything', kClear: 'Clear the logs on screen', kNext: 'Next message', kPrev: 'Previous message', kCopy: 'Copy the selected message', kEdit: 'Open the selected file in the editor', kMute: 'Hide the selected message', openIn: () => 'Open in ' + editorName(), mute: 'Hide this message', muteHow: 'Useful for a message you know and cannot fix, for example in a plugin of someone else. New ones like it stay hidden too.', muted: n => n === 1 ? '1 message is hidden' : num(n) + ' messages are hidden', unmute: 'Show again', total: (a, b) => num(a) + ' errors, ' + num(b) + ' messages in total', all: 'All logs', sites: 'Sites', services: 'Services', find: 'Search messages, files and plugins',
     every: 'All', bad: 'Errors', warn: 'Warnings', low: 'Notices', other: 'Other', lowHow: 'Notices and deprecated code',
     fatal: 'Fatal', error: 'Error', warning: 'Warning', notice: 'Notice', deprecated: 'Deprecated', info: 'Info',
     times: n => num(n) + ' times', first: 'First', last: 'Last', source: 'From', plugin: 'Plugin', theme: 'Theme', site: 'Site',
@@ -141,7 +143,7 @@ const words = {
     cut: 'Only the last 1 MB of large logs is read.', more: 'Only the newest 200 messages of each log are listed.', about: 'This output has no times. The time of the file is shown.'
   },
   vi: {
-    hub: 'Trang chủ InitDev', all: 'Tất cả log', sites: 'Dự án', services: 'Dịch vụ', find: 'Tìm nội dung, file hoặc plugin',
+    hub: 'Trang chủ InitDev', keys: 'Phím tắt', kNow: 'Chỉ xem từ bây giờ', kWhole: 'Xem tất cả', kClear: 'Dọn log đang xem', kNext: 'Mục tiếp theo', kPrev: 'Mục trước đó', kCopy: 'Copy mục đang chọn', kEdit: 'Mở file của mục đang chọn', kMute: 'Ẩn mục đang chọn', openIn: () => 'Mở bằng ' + editorName(), mute: 'Ẩn mục này', muteHow: 'Hợp với những dòng bạn đã biết và không sửa được, chẳng hạn từ plugin của người khác. Lần sau gặp lại cũng được ẩn.', muted: n => 'Đang ẩn ' + num(n) + ' mục', unmute: 'Hiện lại', total: (a, b) => num(a) + ' lỗi, tổng cộng ' + num(b) + ' mục', all: 'Tất cả log', sites: 'Dự án', services: 'Dịch vụ', find: 'Tìm nội dung, file hoặc plugin',
     every: 'Tất cả', bad: 'Lỗi', warn: 'Cảnh báo', low: 'Nhắc nhở', other: 'Khác', lowHow: 'Notice và code đã lỗi thời',
     fatal: 'Fatal', error: 'Error', warning: 'Warning', notice: 'Notice', deprecated: 'Deprecated', info: 'Info',
     times: n => num(n) + ' lần', first: 'Lần đầu', last: 'Gần nhất', source: 'Nguồn', plugin: 'Plugin', theme: 'Theme', site: 'Dự án',
@@ -179,19 +181,24 @@ const words1 = () => $('find').value.trim().toLowerCase().split(/\s+/).filter(Bo
 const matches = g => { const s = [g.title, g.file, g.trace, g.site, g.label, g.part && g.part[1]].join(' ').toLowerCase(); return words1().every(w => s.includes(w)) }
 const note = (title, line) => el('div', 'note', Object.assign(el('img'), { src: '?icon=logo', alt: '' }), el('h2', '', title), line && el('p', '', line))
 // What services say while they work is not a problem, so "All logs" leaves it out
-const wanted = g => at.site ? g.site === at.site : at.service ? g.src === at.service : g.site != null || g.level !== 'info' || g.src.startsWith('php-')
+const inAll = g => g.site != null || g.level !== 'info' || g.src.startsWith('php-')
+const wanted = g => at.site ? g.site === at.site : at.service ? g.src === at.service : inAll(g)
+// Messages hidden by the reader, by their key. Kept in this browser.
+const mutes = new Set(JSON.parse(store.get('muted') || '[]'))
+function mute(g) { mutes.add(g.key); store.set('muted', JSON.stringify([...mutes].slice(-500))); menu(); render() }
+function unmute(list) { list.forEach(g => mutes.delete(g.key)); store.set('muted', JSON.stringify([...mutes])); menu(); render() }
 const label = () => at.site || (at.service && data && data.services[at.service]) || at.service || t('all')
 
 function menu() {
   const key = document.activeElement?.dataset?.key
   const item = (id, name, pic, on, act, list) => {
     const bad = list.filter(groups.bad).length, b = button('', '', act)
-    b.append(icon(pic), el('span', 'name', name), bad ? el('span', 'num bad', num(bad)) : ''); b.dataset.key = id
-    if (bad) b.title = t('bad') + ': ' + num(bad)
+    b.append(icon(pic), el('span', 'name', name), bad ? el('span', 'num bad', num(bad)) : '', list.length ? el('span', 'num', num(list.length)) : ''); b.dataset.key = id
+    if (list.length) b.title = t('total')(bad, list.length)
     if (on) b.setAttribute('aria-current', 'page'); return b
   }
-  const l = data ? data.list : [], sites = data ? data.sites : [], services = data ? Object.entries(data.services) : []
-  $('menu').replaceChildren(item('all', t('all'), 'all', !at.site && !at.service, () => go(), l),
+  const l = data ? data.list.filter(g => !mutes.has(g.key)) : [], sites = data ? data.sites : [], services = data ? Object.entries(data.services) : []
+  $('menu').replaceChildren(item('all', t('all'), 'all', !at.site && !at.service, () => go(), l.filter(inAll)),
     ...(sites.length ? [el('h2', '', t('sites')), ...sites.map(s => item('s:' + s.name, s.name, 'site', at.site === s.name, () => go('site', s.name), l.filter(g => g.site === s.name)))] : []),
     ...(services.length ? [el('h2', '', t('services')), ...services.map(([id, name]) => item('v:' + id, name, 'service', at.service === id, () => go('service', id), l.filter(g => g.src === id && g.site == null)))] : []))
   if (key) [...document.querySelectorAll('#menu [data-key]')].find(b => b.dataset.key === key)?.focus()
@@ -204,6 +211,7 @@ async function copy(e, text) {
   try { await navigator.clipboard.writeText(text) } catch (x) { const a = Object.assign(el('textarea'), { value: text }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove() }
   e.target.textContent = t('copied'); e.target.focus()
 }
+const fileUrl = g => g.file && editorUrl(g.file, g.line)
 function entry(g) {
   const on = open.has(g.key), fact = (k, v) => el('span', '', t(k) + ' ', el('b', '', v))
   const where = [g.short && g.short + ':' + g.line].filter(Boolean)
@@ -214,19 +222,19 @@ function entry(g) {
   head.append(el('span', 'lv ' + g.level, t(g.level)), el('span', 'what', el('span', 'msg', g.title || g.trace.split('\n')[0]), where.length ? el('span', 'place', where) : ''), el('span', 'when', time, g.count > 1 ? t('times')(g.count) : '', g.count > 1 ? el('br') : '', tag))
   return el('div', 'log ' + g.level + (on ? ' open' : ''), head, on && el('div', 'more',
     el('div', 'facts', g.site && fact('site', g.site), fact('source', g.label), g.part && fact(g.part[0], g.part[1]), g.count > 1 && fact('first', clock(g.first)), g.count > 1 && fact('last', clock(g.last))),
-    g.trace && el('pre', '', g.trace), button('btn', t('copy'), e => copy(e, asText(g)))))
+    g.trace && el('pre', '', g.trace), el('div', 'do', button('btn', t('copy'), e => copy(e, asText(g))), fileUrl(g) && Object.assign(el('a', 'btn', t('openIn')()), { href: fileUrl(g) }), Object.assign(button('btn', t('mute'), () => mute(g)), { title: t('muteHow') }))))
 }
 function render() {
   document.title = (at.site || at.service ? label() + ' - ' : '') + 'InitDev Log'
   $('title').replaceChildren(el('h1', '', label()))
   if (!data) return
-  const all = data.list.filter(wanted).filter(matches), list = all.filter(groups[level])
+  const here = data.list.filter(wanted), hushed = here.filter(g => mutes.has(g.key)), all = here.filter(g => !mutes.has(g.key)).filter(matches), list = all.filter(groups[level])
   $('bar').replaceChildren(el('div', 'levels', Object.keys(groups).map(k => {
     const b = button('', t(k), () => { level = k; render() }); b.append(el('span', '', num(all.filter(groups[k]).length))); b.setAttribute('aria-pressed', level === k); if (k === 'low') b.title = t('lowHow'); return b
-  })), el('span', 'gap'), button('btn main', t('from'), fromNow), button('btn', t('clear'), askClear))
+  })), el('span', 'gap'), withKey(button('btn main', t('from'), fromNow), 'KeyN'), withKey(button('btn', t('clear'), askClear), 'KeyX'))
   const b = $('body'), stay = b.scrollTop
-  b.replaceChildren(...[since && el('p', 'hint', t('since')(clock(since)), button('', t('whole'), () => { since = null; try { sessionStorage.removeItem('since') } catch (e) {} load(true) })), note1 && el('p', 'hint', note1),
-    ...list.map(entry), !list.length && (words1().length || data.list.filter(wanted).length ? note(t('noMatch')) : since ? note(t('clean'), t('cleanHow')) : note(t('none'), t('noneHow'))),
+  b.replaceChildren(...[since && el('p', 'hint', t('since')(clock(since)), button('', t('whole'), whole)), note1 && el('p', 'hint', note1), hushed.length > 0 && el('p', 'hint', t('muted')(hushed.length), button('', t('unmute'), () => unmute(hushed))),
+    ...list.map(entry), !list.length && (words1().length || here.length > hushed.length ? note(t('noMatch')) : since ? note(t('clean'), t('cleanHow')) : note(t('none'), t('noneHow'))),
     list.length > 0 && (data.cut || data.more) && el('p', 'hint', data.cut ? t('cut') : '', data.more ? t('more') : '')].filter(Boolean))
   b.scrollTop = stay
 }
@@ -251,10 +259,11 @@ function schedule() { clearInterval(timer); timer = document.hidden ? null : set
 document.addEventListener('visibilitychange', () => { schedule(); if (!document.hidden) load() })
 
 function fromNow() { since = Math.floor(Date.now() / 1000) + 1; try { sessionStorage.setItem('since', since) } catch (e) {} level = 'every'; note1 = ''; load(true) }
+function whole() { if (!since) return; since = null; try { sessionStorage.removeItem('since') } catch (e) {} load(true) }
 function askClear() {
   $('sureTitle').textContent = at.site || at.service ? t('clearOne')(label()) : t('clearAll')
   $('sure').querySelector('p').textContent = at.site ? t('clearSiteHow') : at.service ? t('clearHow') : t('clearAllHow')
-  $('no').textContent = t('cancel'); $('yes').textContent = t('clear'); $('sure').showModal()
+  $('no').textContent = t('cancel'); $('yes').textContent = t('clear'); $('sure').showModal(); $('yes').focus()
 }
 $('no').onclick = () => $('sure').close()
 $('sure').onclick = e => { if (e.target === $('sure')) $('sure').close() }
@@ -272,15 +281,29 @@ function route() {
 }
 function translate() {
   document.documentElement.lang = lang
-  $('find').placeholder = t('find'); $('find').setAttribute('aria-label', t('find')); $('brand').title = t('hub')
+  $('find').placeholder = t('find'); $('find').setAttribute('aria-label', t('find')); $('brand').title = t('hub'); document.querySelector('[data-keys]').textContent = t('keys')
   document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
 }
 document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; store.set('lang', lang); translate(); menu(); render() } })
 $('find').oninput = render
 addEventListener('keydown', e => { if (e.key === '/' && !e.ctrlKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); $('find').focus() } })
+// The entry with the focus, or the first one
+const picked = () => { const b = document.activeElement?.closest?.('.log')?.querySelector('button') || document.querySelector('.log>button'); return b && data.list.find(g => g.key === b.dataset.key) }
+function step(by) {
+  const l = [...document.querySelectorAll('.log>button')], i = l.indexOf(document.activeElement?.closest?.('.log')?.querySelector('button'))
+  const b = l[i < 0 ? 0 : Math.min(l.length - 1, Math.max(0, i + by))]; if (b) b.focus()
+}
+const levelStep = by => () => { const k = Object.keys(groups); level = k[(k.indexOf(level) + by + k.length) % k.length]; render() }
+keys({
+  KeyN: [() => t('kNow'), fromNow], KeyA: [() => t('kWhole'), whole], KeyX: [() => t('kClear'), askClear],
+  KeyJ: [() => t('kNext'), () => step(1)], KeyK: [() => t('kPrev'), () => step(-1)],
+  KeyC: [() => t('kCopy'), () => { const g = picked(); if (!g) return; if (!open.has(g.key)) { open.add(g.key); render() } [...document.querySelectorAll('.log')].find(x => x.querySelector('button').dataset.key === g.key).querySelector('.do button').click() }],
+  ...(about.editor ? { KeyO: [() => t('kEdit'), () => { const g = picked(); if (g && fileUrl(g)) location.href = fileUrl(g) }] } : {}),
+  KeyI: [() => t('kMute'), () => { const g = picked(); if (g) mute(g) }],
+  Comma: ['left', levelStep(-1)], Period: ['right', levelStep(1)]
+}, () => lang)
 addEventListener('hashchange', route)
-// The logo leads to the InitDev home page: http://localhost, or initdev.test from a .test name
-if (location.hostname.endsWith('.test')) $('brand').href = location.protocol + '//initdev.test' + (location.port ? ':' + location.port : '') + '/'
+$('brand').href = pageUrl('initdev')
 try { since = Number(sessionStorage.getItem('since')) || null } catch (e) {}
 translate(); $('body').replaceChildren(note(t('loading'))); route(); load(); schedule()
 </script>

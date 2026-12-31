@@ -5,6 +5,7 @@
 ini_set('display_errors', '0');
 ini_set('zlib.output_compression', '0');
 $dir = dirname(__DIR__, 2) . '/tmp/mail';
+require dirname(__DIR__) . '/ui/page.php';
 
 function done($code, $type = 'text/plain; charset=utf-8', $body = '') {
     http_response_code($code);
@@ -244,12 +245,18 @@ if (isset($_GET['list'])) {
 if (isset($_GET['view'])) {
     $m = load_mail($_GET['view']);
     $h = split_message($m['raw'])[0];
-    $r = ['id' => $_GET['view'], 'time' => mail_time($_GET['view']), 'subject' => field($h, 'subject'), 'headers' => [], 'html' => trim($m['html']) !== '', 'text' => $m['text'], 'files' => []];
+    $r = ['id' => $_GET['view'], 'time' => mail_time($_GET['view']), 'subject' => field($h, 'subject'), 'headers' => [], 'html' => trim($m['html']) !== '', 'size' => strlen($m['html']), 'text' => $m['text'], 'files' => []];
     foreach (['From' => 'from', 'To' => 'to', 'Cc' => 'cc', 'Bcc' => 'bcc', 'Reply-To' => 'reply-to'] as $label => $k) { if (field($h, $k) !== '') { $r['headers'][] = [$label, field($h, $k)]; } }
     foreach (attachments($m) as $i => $f) { $r['files'][] = ['n' => $i, 'name' => $f['name'], 'size' => strlen($f['body'])]; }
     json($r);
 }
 
+if (isset($_GET['eml'])) {
+    $raw = preg_replace('/^X-InitDev-Site:.*\R/', '', load_mail($_GET['eml'])['raw']);
+    header('Content-Disposition: attachment; filename="' . $_GET['eml'] . '.eml"');
+    done(200, 'message/rfc822', $raw);
+}
+if (isset($_GET['source'])) { done(200, 'text/plain; charset=utf-8', load_mail($_GET['source'])['html']); }
 if (isset($_GET['raw'])) { done(200, 'text/plain; charset=utf-8', preg_replace('/^X-InitDev-Site:.*\R/', '', to_utf8(load_mail($_GET['raw'])['raw'], ''))); }
 
 if (isset($_GET['html'])) {
@@ -291,7 +298,4 @@ if (isset($_GET['icon'], $icons[$_GET['icon']])) {
     done(200, substr($file, -3) === 'svg' ? 'image/svg+xml' : 'image/png', $data);
 }
 
-$nonce = bin2hex(random_bytes(12));
-header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; img-src 'self'; connect-src 'self'; frame-src 'self'; worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
-header('Content-Type: text/html; charset=utf-8');
-echo str_replace('{{nonce}}', $nonce, file_get_contents(__DIR__ . '/page.html'));
+send_page(__DIR__ . '/page.html', "; frame-src 'self'; worker-src blob:");

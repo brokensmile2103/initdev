@@ -67,6 +67,26 @@ try {
                 }
             }
         }
+    } elseif ($cmd === 'check') {
+        $db = need_db($arg(1));
+        $c = check($db);
+        if ($json) { out(['db' => $db] + $c); exit; }
+        $say = [
+            'autoload' => function ($x) { return "$x[count] options are loaded on every request, " . size($x['size']) . " in $x[table]" . ($x['level'] === 'warn' ? '. WordPress advises less than 800 KB' : '') . '. Largest:'; },
+            'transients' => function ($x) { return number_format($x['count']) . " expired " . ($x['count'] === 1 ? 'transient' : 'transients') . " in $x[table]. Delete them in the site folder with: wp transient delete --expired"; },
+            'orphans' => function ($x) { return number_format($x['count']) . ($x['count'] === 1 ? ' row' : ' rows') . " in $x[table] without an entry in $x[owner]"; },
+            'primary' => function () { return 'Tables without a primary key:'; },
+            'myisam' => function () { return 'MyISAM tables, which lock as a whole and have no transactions:'; },
+            'utf8' => function () { return 'Tables in the old utf8 (3 bytes), which cannot store emoji:'; },
+            'indexes' => function () { return 'Indexes that another index already covers:'; },
+        ];
+        echo "$db: $c[tables] tables checked\n";
+        if (!$c['list']) { echo "  Nothing to report.\n"; }
+        foreach ($c['list'] as $x) {
+            echo ($x['level'] === 'warn' ? '! ' : '- ') . $say[$x['id']]($x) . "\n";
+            foreach (isset($x['items']) ? $x['items'] : [] as $i) { echo '    ' . $i['name'] . (isset($i['size']) ? '  ' . size($i['size']) : '') . "\n"; }
+        }
+        if ($c['skipped']) { echo 'Took too long and was skipped: ' . implode(', ', $c['skipped']) . "\n"; }
     } elseif ($cmd === 'slow') {
         $a = $arg(1);
         if ($a === 'on') {
